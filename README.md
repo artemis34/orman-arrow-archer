@@ -1,5 +1,7 @@
 # Wildbow · Archer.io
 
+Mobil uygulama: [iOS ve Android (Capacitor) kurulumu, telefonda deneme ve mağaza yol haritası](docs/mobile-app.md).
+
 Son geliştirme: [Akıcılık incelemesi — donmayan seviye atlama, 90/144 Hz akıcı çizim, ağaç altında görünür oyuncu, otomatik yeniden doğuş](docs/flow-review-2026-11-23.md). Bu değişikliklerden önceki son sürüm `f3a411a` commit'idir.
 
 Önceki geliştirme: [FPS/ping göstergesi, çizim düzeni ve kesintili ok düzeltmesi](docs/live-diagnostics-2026-10-24.md). Gösterge **⚙ Ayarlar → Ayarlar → FPS / ping göstergesi** altında açılır.
