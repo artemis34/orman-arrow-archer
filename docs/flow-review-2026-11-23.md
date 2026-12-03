@@ -51,6 +51,12 @@ Telefon ölçümü (26 Ekim): Wi‑Fi'da 150–200 ms, mobil veride 511 ms'ye ka
 3. **Türkiye'ye yakın sabit sunucu:** Durable Object'ler her şehirde çalışmaz; oyuncuların çoğu Türkiye'deyse İstanbul veya Frankfurt'ta bir VPS'te çalışan sunucu en büyük kazancı sağlar (Türkiye içinden İstanbul'a genellikle 10–30 ms, Frankfurt'a 40–60 ms). Depodaki Node/Socket.IO sunucusu bunun temeli olabilir, ama profil, sıralama ve v2 ikili protokol Cloudflare sürümündeki gibi ona taşınmalıdır. Bu, mağaza öncesi büyük bir iş; ayrı planlanmalı.
 4. **Atışta anında his (klasik kontrol için):** Elle atışta okun sunucudan dönmesi beklenmeden yerelde gösterilmesi. Tek el / otomatik atışta etkisi az olduğu için şimdilik yapılmadı.
 
+## 3. tur — tek parmakla kart seçimi
+
+- **★ Önerilen kart:** `shared/upgrade-advisor.js` üç karttan birini önerir. Kurallar: sahip olunan yeteneği güçlendiren kart önce gelir, ileri seviyede hayatta kalma kartları öne çıkar, otomatik atışa az katkısı olan kartlar (örn. tam gerişten sonra hız) geride kalır. Öneri yalnızca oyuncunun kendi anlık görüntüsündeki verilerle hesaplanır; böylece ekranda ★ olan kart, süre dolunca sunucunun seçtiği kartın ta kendisidir.
+- **Başparmak bölgesinde kartlar:** Tek el düzeninde (dokunmatik) kartlar can çubuğunun hemen üstüne gelir. **Dokunmak seçer, karttan sürüklemek yürütür:** sürükleme başlayınca parmak doğrudan hareket joystick'ine devredilir (`controls.walkFrom`). Yürürken kartlar soluklaşır; dinlenen joystick ipucu kartların altında gizlenir ve dokunmaları yakalamaz.
+- Doğrulama: `tests/upgrade-advisor.test.js`, `tests/controls.test.js` (devir ve yakalama kaybı), telefonda gerçek dokunma olaylarıyla: karttan sürükleme yürüttü ve kart seçilmedi, ★ karta dokunuş seçti.
+
 ## Codex kodu hakkında notlar (bu turda değiştirilmedi)
 
 - **CSS dağınık:** 12 stil dosyası aynı öğeleri farklı medya sorgularıyla tekrar tekrar eziyor (`hud.css`, `compact-ui.css`, `lobby.css`, `one-finger.css`…). Yeni kart şeridi bu yüzden en son yüklenen tek bir dosyada (`client/flow.css`). Mağaza sürümünden önce HUD stilleri tek dosyada birleştirilmeli.
@@ -59,15 +65,9 @@ Telefon ölçümü (26 Ekim): Wi‑Fi'da 150–200 ms, mobil veride 511 ms'ye ka
 - **README** zamanla bir değişiklik günlüğüne dönüştü; ilk paragraf sadeleştirildi, geri kalanı korunuyor.
 - **Testler** çok kapsamlı ama bazı tarayıcı testleri zamanlamaya duyarlı. Seviye kartı testleri artık otomatik seçim süresinden bağımsız (`offerAt = Infinity` ile).
 
-## iOS / Android için hazırlık (geliştirme bittikten sonra)
+## iOS / Android
 
-Önerilen yol: mevcut Vite derlemesini **Capacitor** kabuğuna koymak. Oyun zaten dokunmatik öncelikli, güvenli alanları (`env(safe-area-inset-*)`) kullanıyor ve antrenman modu sunucusuz çalışıyor.
-
-1. `npx cap init` + `ios`/`android` platformları; `dist` doğrudan uygulamaya gömülür (servis çalışanı gerekmez, kayıt artık hata vermez).
-2. Online mod Cloudflare Worker adresine bağlanır (`?network=websocket` davranışı uygulama içinde varsayılan yapılmalı).
-3. Titreşim için `@capacitor/haptics`, ekranın kapanmaması için keep-awake eklentisi.
-4. App Store kuralları: hesap varsa uygulama içinden hesap silme, gizlilik politikası; Google ile giriş sunulursa "Sign in with Apple" zorunlu; kozmetik satılacaksa uygulama içi satın alma.
-5. Performans: Ayarlar'daki "düşük" kalite eski telefonlar için hazır; ilk açılışta cihaz gücüne göre otomatik seçilmesi önerilir.
+Capacitor 8 ile kuruldu: Android ve iOS projeleri, yerel özellikler, simge/açılış ekranı ve her push'ta Android APK + iOS simülatör derlemesi. Ayrıntılar ve mağaza listesi: [mobile-app.md](mobile-app.md).
 
 ## Nasıl denenir
 
