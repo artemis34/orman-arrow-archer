@@ -2,6 +2,13 @@ import { FirstGameTutorial } from "./first-game-tutorial.js";
 import { EMOTES, EMOTE_RULES } from "../shared/emotes.js";
 import { setupEmotes } from "./emotes-ui.js";
 import { warmupRenderer } from "./renderer-warmup.js";
+import {
+  nativeApp,
+  haptic,
+  keepAwake,
+  hideSplash,
+  setupNativeShell,
+} from "./native.js";
 import { PERK_SUMMARY } from "./perk-summary.js";
 import { setupPanels } from "./panels.js";
 import { bindAction } from "./ui.js";
@@ -162,8 +169,13 @@ const emotes = setupEmotes({
     (!state?.match || state.match.phase === "playing"),
   announce: (message) => toast(message),
 });
+// The iOS/Android app is served from the device, so it names its server.
+const appBuild = import.meta.env.MODE === "app";
 const initialServer =
-  (cloudflare ? query.get("server") || location.origin : null) ||
+  (cloudflare
+    ? query.get("server") ||
+      (appBuild ? import.meta.env.VITE_SERVER_URL : location.origin)
+    : null) ||
   query.get("server") ||
   preferences.get("wildbow-server") ||
   import.meta.env.VITE_SERVER_URL ||
@@ -331,7 +343,10 @@ bindAction($("copy-invite"), async () => {
     text("join-status", "Oda kodu 3–24 harf, rakam veya tire içermeli.");
     return;
   }
-  const invite = new URL(location.href);
+  // An app invite opens the same room in a browser on the public site.
+  const invite = new URL(
+    appBuild ? import.meta.env.VITE_SERVER_URL : location.href,
+  );
   invite.searchParams.set("room", room);
   invite.searchParams.set("format", format);
   invite.searchParams.delete("match");
@@ -507,7 +522,7 @@ function consume(next) {
       if (e.owner === myId || e.target === myId) {
         audio.play("hit");
         if (e.target === myId && preferences.get("wildbow-haptics") !== "false")
-          navigator.vibrate?.(18);
+          haptic();
       }
     } else if (e.type === "leech") {
       scene.feedback.show(e.owner, `+${e.amount.toFixed(1)}`, "heal");
@@ -680,6 +695,7 @@ async function join(isTutorial = false) {
     document.body.classList.add("playing");
     text("connection", transport.online ? "ONLINE" : "YEREL");
     panels.close();
+    keepAwake(true);
   } catch (error) {
     candidate?.close();
     text("join-status", error.message);
@@ -713,6 +729,7 @@ function restoreTutorialLobby() {
   setRoomAccess(privateRoom);
 }
 function leave() {
+  keepAwake(false);
   emotes.reset();
   audio.stopAll();
   playing = false;
@@ -1385,13 +1402,30 @@ async function startPresentation() {
     show("loading", false);
     show("lobby", true);
     requestAnimationFrame(frame);
+    hideSplash();
   }
 }
+// Android back closes the open sheet, then leaves the match; in the lobby it
+// sends the app to the background. Leaving the app drops held fingers.
+setupNativeShell({
+  onBack() {
+    if (!$("help").classList.contains("hidden")) help(false);
+    else if (!$("collection").classList.contains("hidden"))
+      $("collection-close").click();
+    else if (playing) leave();
+    else return false;
+    return true;
+  },
+  onBackground() {
+    controls.reset();
+    audio.stopAll();
+  },
+});
 startPresentation();
 // Offline caching is optional. Sandboxed frames and app WebViews (a later
 // iOS/Android shell) can throw just from reading navigator.serviceWorker.
 try {
-  if ("serviceWorker" in navigator && import.meta.env.PROD)
+  if (!nativeApp && "serviceWorker" in navigator && import.meta.env.PROD)
     navigator.serviceWorker
       .register(new URL("sw.js", document.baseURI))
       .then(() => navigator.serviceWorker.ready)

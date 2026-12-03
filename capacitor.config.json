@@ -1,0 +1,30 @@
+{
+  "appId": "com.wildbow.ormanarrow",
+  "appName": "Wildbow",
+  "webDir": "dist-app",
+  "backgroundColor": "#10251d",
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "preferredContentMode": "mobile"
+  },
+  "android": {
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "hidden": true
+    },
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchFadeOutDuration": 200,
+      "backgroundColor": "#10251d",
+      "showSpinner": false
+    }
+  }
+}

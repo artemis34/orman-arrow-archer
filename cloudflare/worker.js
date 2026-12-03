@@ -667,11 +667,19 @@ export class ArenaMatchmaker {
   }
 }
 
+/** The Capacitor iOS and Android apps load the game from these origins. */
+export const APP_ORIGINS = Object.freeze([
+  "capacitor://localhost",
+  "https://localhost",
+]);
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin"),
-      allowed = env.ALLOWED_ORIGINS?.split(",").map((v) => v.trim()) || [];
+      allowed = [
+        ...APP_ORIGINS,
+        ...(env.ALLOWED_ORIGINS?.split(",").map((v) => v.trim()) || []),
+      ];
     const apiResponse = (response) => {
       if (response.status === 101) return response;
       const headers = new Headers(response.headers);

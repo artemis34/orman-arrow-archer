@@ -7,6 +7,10 @@
     "dev": "node server/index.js",
     "build": "vite build",
     "build:cloudflare": "vite build --mode cloudflare --outDir dist-cloudflare",
+    "build:app": "vite build --mode app --outDir dist-app",
+    "app:sync": "npm run build:app && cap sync",
+    "app:android": "npm run app:sync && cap open android",
+    "app:ios": "npm run app:sync && cap open ios",
     "dev:cloudflare": "wrangler dev --local --ip 127.0.0.1 --port 8787",
     "deploy:cloudflare": "wrangler deploy",
     "test:cloudflare": "node tests/cloudflare.smoke.js",
@@ -45,6 +49,13 @@
     "test:battle-royale:runtime": "node tests/battle-royale.smoke.js"
   },
   "dependencies": {
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/splash-screen": "^8.0.2",
     "express": "^5.1.0",
     "jose": "^6.2.13",
     "socket.io": "^4.8.1",
@@ -52,6 +63,7 @@
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@fontsource/dm-sans": "^5.3.0",
     "@fontsource/manrope": "^5.3.0",
     "@playwright/test": "^1.56.0",
