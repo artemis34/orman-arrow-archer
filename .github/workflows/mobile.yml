@@ -29,12 +29,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - run: npm ci
       - run: npm run build:app
       - run: npx cap sync android
       - name: Build the debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        # Maven Central sometimes rate-limits shared runners (HTTP 429).
+        run: >
+          ./gradlew assembleDebug --no-daemon --stacktrace ||
+          (sleep 60 && ./gradlew assembleDebug --no-daemon --stacktrace)
       - uses: actions/upload-artifact@v4
         with:
           name: wildbow-android-debug-apk
