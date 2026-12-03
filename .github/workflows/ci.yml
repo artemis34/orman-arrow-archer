@@ -1,7 +1,8 @@
 name: Validate and publish
 on:
   push:
-    # The old feature branches no longer exist; validate main and review branches.
+    # Run the full suite for main and review branches; older feature branches
+    # can still be validated on demand with workflow_dispatch.
     branches: [main, "claude/**"]
     paths-ignore: ["**/*.md"]
   pull_request:
