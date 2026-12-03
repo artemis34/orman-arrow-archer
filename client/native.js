@@ -6,18 +6,19 @@ import { Capacitor } from "@capacitor/core";
 export const nativeApp = Capacitor.isNativePlatform();
 export const nativePlatform = Capacitor.getPlatform();
 
+// Each plugin loads on its own, so one missing plugin never disables the rest.
 const plugins = nativeApp
-  ? Promise.all([
+  ? Promise.allSettled([
       import("@capacitor/app"),
       import("@capacitor/haptics"),
       import("@capacitor/splash-screen"),
       import("@capacitor-community/keep-awake"),
     ]).then(([app, haptics, splash, awake]) => ({
-      App: app.App,
-      Haptics: haptics.Haptics,
-      ImpactStyle: haptics.ImpactStyle,
-      SplashScreen: splash.SplashScreen,
-      KeepAwake: awake.KeepAwake,
+      App: app.value?.App,
+      Haptics: haptics.value?.Haptics,
+      ImpactStyle: haptics.value?.ImpactStyle,
+      SplashScreen: splash.value?.SplashScreen,
+      KeepAwake: awake.value?.KeepAwake,
     }))
   : null;
 const quietly = async (call) => {

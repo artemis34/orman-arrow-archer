@@ -66,6 +66,8 @@ try {
 } catch (err) {
   $("loading").textContent =
     "WebGL başlatılamadı. Donanım hızlandırmayı açıp güncel bir tarayıcıyla tekrar dene.";
+  // In the app, reveal this message instead of leaving the launch screen up.
+  hideSplash();
   throw err;
 }
 const audio = new AudioEngine(),
@@ -171,10 +173,12 @@ const emotes = setupEmotes({
 });
 // The iOS/Android app is served from the device, so it names its server.
 const appBuild = import.meta.env.MODE === "app";
+const appServer =
+  import.meta.env.VITE_SERVER_URL ||
+  "https://orman-arrow-archer.cangunes1995.workers.dev";
 const initialServer =
   (cloudflare
-    ? query.get("server") ||
-      (appBuild ? import.meta.env.VITE_SERVER_URL : location.origin)
+    ? query.get("server") || (appBuild ? appServer : location.origin)
     : null) ||
   query.get("server") ||
   preferences.get("wildbow-server") ||
@@ -344,9 +348,7 @@ bindAction($("copy-invite"), async () => {
     return;
   }
   // An app invite opens the same room in a browser on the public site.
-  const invite = new URL(
-    appBuild ? import.meta.env.VITE_SERVER_URL : location.href,
-  );
+  const invite = new URL(appBuild ? appServer : location.href);
   invite.searchParams.set("room", room);
   invite.searchParams.set("format", format);
   invite.searchParams.delete("match");
@@ -1073,7 +1075,9 @@ function updateHud(current) {
     // Cards never pause the fight. A shrinking bar shows when the authority
     // will pick the ★ recommended card for a player who keeps on fighting.
     const timer = document.createElement("i");
-    timer.style.animationDuration = `${RULES.upgradeAutoPick}s`;
+    // End slightly early: online the cards arrive after the authority's
+    // offer, and a tap after its deadline would lose to the automatic pick.
+    timer.style.animationDuration = `${Math.max(1, RULES.upgradeAutoPick - 0.5)}s`;
     $("upgrade-timer").replaceChildren(timer);
     const recommended = recommendUpgrade(me.choices, me.upgrades, me.level);
     $("upgrade-options").replaceChildren(
