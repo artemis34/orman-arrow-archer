@@ -1,5 +1,6 @@
 import { applyArrowImpact, redirectRicochet } from "./skills.js";
 import { PowerupSystem, attackRate, arrowPower } from "./powerups.js";
+import { recommendUpgrade } from "./upgrade-advisor.js";
 import { selectTarget, aimedAngle } from "./aim.js";
 import { FreeForAll } from "./modes.js";
 import { clearShot } from "./aim.js";
@@ -878,7 +879,12 @@ export class World {
         p.choices.length &&
         this.time - (p.offerAt ?? this.time) >= RULES.upgradeAutoPick
       )
-        this.choose(p.id, p.choices[0]);
+        this.choose(
+          p.id,
+          p.choices[
+            Math.max(0, recommendUpgrade(p.choices, p.upgrades, p.level))
+          ],
+        );
       p.shotCd = Math.max(0, p.shotCd - dt);
       p.spawnShield = Math.max(0, p.spawnShield - dt);
       p.healCd = Math.max(0, p.healCd - dt);
