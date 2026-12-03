@@ -66,7 +66,7 @@ export class FirstGameTutorial {
           ],
           [
             "Bir yetenek seç",
-            "Kristal topla. Seviye atlayınca üstte çıkan kartlardan birine dokun; oyun durmaz, seçmezsen kart kendiliğinden seçilir.",
+            "Kristal topla. Seviye atlayınca kartlar başparmağının altına gelir: dokun = seç, sürükle = yürü. Seçmezsen ★ önerilen kart seçilir.",
           ],
         ]
       : [

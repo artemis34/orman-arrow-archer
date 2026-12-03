@@ -47,6 +47,7 @@ import { WebSocketTransport } from "./websocket.js";
 import { roomCode, practiceBots } from "../shared/online.js";
 import { World } from "../shared/world.js";
 import { SKINS, UPGRADES, RULES } from "../shared/config.js";
+import { recommendUpgrade } from "../shared/upgrade-advisor.js";
 const $ = (id) => document.getElementById(id),
   show = (id, visible) => $(id).classList.toggle("hidden", !visible),
   text = (id, value) => {
@@ -1051,14 +1052,22 @@ function updateHud(current) {
     text("upgrade-count", me.pending > 1 ? `+${me.pending - 1}` : "");
     show("upgrades", !!ck);
     // Cards never pause the fight. A shrinking bar shows when the authority
-    // will pick the first card for a player who keeps on fighting instead.
+    // will pick the ★ recommended card for a player who keeps on fighting.
     const timer = document.createElement("i");
     timer.style.animationDuration = `${RULES.upgradeAutoPick}s`;
     $("upgrade-timer").replaceChildren(timer);
+    const recommended = recommendUpgrade(me.choices, me.upgrades, me.level);
     $("upgrade-options").replaceChildren(
       ...me.choices.map((key, i) => {
         const u = UPGRADES[key],
           b = document.createElement("button");
+        if (i === recommended) {
+          b.classList.add("recommended");
+          const badge = document.createElement("span");
+          badge.className = "perk-star";
+          badge.textContent = "★";
+          b.append(badge);
+        }
         for (const [tag, cls, value] of [
           ["span", "perk-icon", u.icon],
           ["span", "perk-key", `${i + 1}`],
@@ -1071,13 +1080,22 @@ function updateHud(current) {
           el.textContent = value;
           b.append(el);
         }
-        b.setAttribute("aria-label", u.name + ": " + u.description);
+        b.setAttribute(
+          "aria-label",
+          `${u.name}: ${u.description}${i === recommended ? " · Önerilen, süre bitince seçilir" : ""}`,
+        );
         b.title = u.description;
-        bindAction(b, () => {
-          transport.choose(key);
-          // Hide at once; the next snapshot brings any queued offer back.
-          show("upgrades", false);
-        });
+        bindAction(
+          b,
+          () => {
+            transport.choose(key);
+            // Hide at once; the next snapshot brings any queued offer back.
+            show("upgrades", false);
+          },
+          // In the thumb zone a drag that starts on a card is walking, not
+          // choosing: hand that finger straight to the movement stick.
+          { onDrag: (event, start) => controls.walkFrom(event, start) },
+        );
         return b;
       }),
     );

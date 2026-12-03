@@ -572,3 +572,37 @@ test("diagonal joystick directions match the tilted camera on portrait and lands
     [globalThis.innerWidth, globalThis.innerHeight] = previous;
   }
 });
+
+test("a drag that starts on a level card hands the finger to the walking stick", () => {
+  withSticks(({ controls: c, move, dispatch }) => {
+    const card = { id: "card" };
+    // The card saw the touch land at x=60 and then move 20 px to the right.
+    const began = c.walkFrom(
+      { pointerId: 7, clientX: 80, clientY: 650, timeStamp: 30 },
+      { x: 60, y: 650, timeStamp: 10 },
+    );
+    assert.equal(began, true);
+    assert.ok(move.captured.has(7));
+    assert.ok(c.joy.x > 0, "walking starts at once");
+    // The card's own capture loss right after the hand-over must not stop it.
+    dispatch("lostpointercapture", { pointerId: 7, target: card });
+    dispatch("pointermove", { pointerId: 7, clientX: 95 });
+    assert.equal(c.joy.x, 1);
+    dispatch("pointerup", { pointerId: 7, clientX: 95 });
+    assert.deepEqual(c.joy, { x: 0, z: 0 });
+  });
+});
+
+test("a card drag outside the thumb area does not start walking", () => {
+  withSticks(({ controls: c, move }) => {
+    assert.equal(
+      c.walkFrom(
+        { pointerId: 8, clientX: 80, clientY: 120 },
+        { x: 60, y: 100, timeStamp: 0 },
+      ),
+      false,
+    );
+    assert.equal(move.captured.size, 0);
+    assert.deepEqual(c.joy, { x: 0, z: 0 });
+  });
+});

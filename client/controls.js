@@ -262,6 +262,22 @@ export class Controls {
     this.oneHanded = enabled === true;
     if (this.oneHanded) this.autoFire = true;
   }
+  /** Continue a touch that began on another control (a level card in the
+   * thumb zone) as walking: the stick anchors where the finger first landed
+   * and then follows it, exactly as if the touch had started on the arena. */
+  walkFrom(event, start) {
+    const stick = this.floatingSticks[0];
+    if (!stick || !start) return false;
+    const began = stick.begin({
+      clientX: start.x,
+      clientY: start.y,
+      pointerId: event.pointerId,
+      timeStamp: start.timeStamp ?? event.timeStamp,
+      preventDefault() {},
+    });
+    if (began) stick.update(event);
+    return began;
+  }
   stick(id, aim) {
     const el = document.getElementById(id),
       knob = el.querySelector(".stick-knob");
@@ -339,7 +355,7 @@ export class Controls {
         !this.active ||
         !floatingStickStartAllowed(e.clientY, innerWidth, innerHeight)
       )
-        return;
+        return false;
       e.preventDefault();
       this.audio.unlock();
       this.isTouch = true;
@@ -353,11 +369,16 @@ export class Controls {
       el.style.setProperty("--floating-y", `${startY}px`);
       el.classList.add("floating-origin");
       pointer = e.pointerId;
-      captureTarget.setPointerCapture(pointer);
+      try {
+        captureTarget.setPointerCapture(pointer);
+      } catch {
+        // A pointer handed over from a card may already be gone.
+      }
       measure();
       update(e);
+      return true;
     };
-    this.floatingSticks.push({ begin });
+    this.floatingSticks.push({ begin, update });
     el.addEventListener("pointerdown", (e) => begin(e));
     addEventListener("pointermove", (e) => {
       if (e.pointerId === pointer) {
@@ -382,6 +403,14 @@ export class Controls {
     };
     this.stickResets.push(release);
     const end = (e) => {
+      // A card that hands its finger to this stick loses capture right after
+      // the hand-over; only this stick's own capture loss ends the gesture.
+      if (
+        e.type === "lostpointercapture" &&
+        e.target &&
+        e.target !== captureTarget
+      )
+        return;
       if (pointer === e.pointerId) {
         if (
           !aim &&
