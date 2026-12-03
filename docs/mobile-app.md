@@ -18,7 +18,7 @@ Oyun, mevcut web kodu değişmeden **Capacitor 8** kabuğuyla iOS ve Android uyg
 
 ## Telefonda deneme
 
-**Android (en kolayı):** GitHub → Actions → _Mobile apps_ → son başarılı çalıştırma → `wildbow-android-debug-apk` dosyasını indir, zip'i aç, `app-debug.apk`'yı telefona kur (bilinmeyen kaynaklara izin vermek gerekir).
+**Android (en kolayı):** Telefonun tarayıcısında şu bağlantıyı aç: <https://github.com/artemis34/orman-arrow-archer/releases/download/android-test/wildbow-test.apk>. Her push'ta en son derlemeyle yenilenir; giriş yapmak veya zip açmak gerekmez. İndirilen dosyaya dokun, tarayıcıya "bilinmeyen uygulamaları yükle" izni ver; Play Protect "tanınmayan uygulama" uyarısı verirse _Yine de yükle_'yi seç (imzasız debug sürümü olduğu için).
 
 **Bilgisayarda Android Studio ile:**
 
