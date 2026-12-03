@@ -244,8 +244,14 @@ try {
         population: r.world.players.size,
         metrics,
       });
-      await page.locator("#leaders-toggle").click();
-      await page.locator("#exit").click();
+      // After a card tap, a mouse click inside the 700 ms ghost-click
+      // window is ignored by design; keep touch players on touch input.
+      const press = (selector) =>
+        touch
+          ? page.locator(selector).tap()
+          : page.locator(selector).click();
+      await press("#leaders-toggle");
+      await press("#exit");
       await expect(page.locator("#lobby")).toBeVisible();
       console.log(
         `GAMEPLAY_MODE_OK ${engine} ${touch ? "onehand" : "desktop"} ${format}`,

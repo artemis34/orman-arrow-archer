@@ -215,6 +215,8 @@ try {
     // Levelling never pauses the fight: abilities stay ready and hits land.
     await expect(page.locator("#dash")).toBeEnabled();
     assert.equal(p.levelGuard, 0);
+    // Fast CI browsers reach this point inside the 4 s spawn shield.
+    p.spawnShield = 0;
     const before = { x: p.x, z: p.z, hp: p.hp };
     world.damage(p, 5);
     assert.ok(p.hp < before.hp, `${label}: hits still land while cards show`);

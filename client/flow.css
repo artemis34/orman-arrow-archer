@@ -165,12 +165,14 @@ body.onehand #hud .upgrade-dock {
   body.onehand #hud:has(#move-stick.floating-origin) .upgrade-dock {
     opacity: 0.45;
   }
-  /* The resting stick hint would sit on top of the cards; it returns as
-     soon as a finger walks or the cards are gone. */
+  /* The resting stick hint would sit on top of the cards and catch their
+     taps. Hide it from sight and touch; a drag on a card still walks
+     (walkFrom), and it returns as soon as the cards are gone. */
   body.onehand
     #hud:has(#upgrades:not(.hidden))
     #move-stick:not(.floating-origin) {
     opacity: 0;
+    pointer-events: none;
   }
 }
 @media (pointer: coarse) and (max-height: 500px) {
