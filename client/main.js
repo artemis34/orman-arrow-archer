@@ -1057,7 +1057,9 @@ function updateHud(current) {
   }
   if (me.level > lastLevel) {
     audio.play("level");
-    if (me.choices.length) toast(`✧ SEVİYE ${me.level} · Kart seç`);
+    // A message that explains the level (e.g. a supply drop) takes priority.
+    if (me.choices.length && $("toast").classList.contains("hidden"))
+      toast(`✧ SEVİYE ${me.level} · Kart seç`);
     lastLevel = me.level;
   }
   const ck =
