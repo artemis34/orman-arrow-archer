@@ -27,6 +27,7 @@ import { sendEmote, drainEmotes } from "../shared/emotes.js";
 export { PlayerProfile } from "./profile.js";
 export { CommunityHub } from "./community.js";
 import { community, canonicalProfile } from "./community.js";
+import { REPLACEMENT_NAME } from "../shared/name-filter.js";
 import { authFetch } from "./auth.js";
 const ACTIVITY_KEYS = ["kills", "hits", "assists", "objectives"];
 
@@ -291,8 +292,35 @@ export class ArenaRoom {
         this.world.mode.vote?.(this.world, session.id);
       else if (type === "emote") sendEmote(this.world, session.id, data);
       else if (type === "ping") this.send(ws, "pong");
+      else if (type === "report" && typeof data === "string")
+        this.report(session, data);
       else if (type === "view") session.viewRadius = viewRadius(data);
     }
+  }
+  /** A player reports another human in this room. Each reporter counts once
+   * per target; three different reporters rename the target to "Okçu" for
+   * the rest of the room at once, and every report is kept for review. */
+  report(session, targetId) {
+    const target = this.world?.players.get(targetId);
+    if (!target || target.bot || targetId === session.id) return;
+    session.reported ||= new Set();
+    if (session.reported.has(targetId) || session.reported.size >= 10) return;
+    session.reported.add(targetId);
+    this.reportCounts ||= new Map();
+    const reporters = this.reportCounts.get(targetId) || new Set();
+    reporters.add(session.id);
+    this.reportCounts.set(targetId, reporters);
+    const name = target.name;
+    if (reporters.size >= 3) target.name = REPLACEMENT_NAME;
+    if (this.env?.COMMUNITY)
+      this.ctx.waitUntil(
+        community(this.env, "/report", {
+          room: session.room,
+          name,
+          reporter: session.profileId || session.id,
+          count: reporters.size,
+        }).catch(() => {}),
+      );
   }
   reportPresence() {
     if (!this.env?.COMMUNITY || !this.world) return;
@@ -800,6 +828,13 @@ export default {
           }),
         ),
       );
+    }
+    // Moderation: newest player reports, only with the REPORTS_KEY secret.
+    if (url.pathname === "/api/reports") {
+      const key = url.searchParams.get("key") || "";
+      if (!env.REPORTS_KEY || !env.COMMUNITY || key !== env.REPORTS_KEY)
+        return new Response("Not found", { status: 404 });
+      return apiResponse(await community(env, "/reports"));
     }
     if (url.pathname === "/api/leaderboard") {
       if (!env.COMMUNITY)

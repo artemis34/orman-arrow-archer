@@ -95,6 +95,8 @@ export class LocalTransport {
   emote(key) {
     sendEmote(this.world, this.id, key);
   }
+  /** Practice arenas hold only bots; there is no one to report. */
+  report() {}
   close() {}
 }
 /** Prediction and interpolation are shared by both online protocols. */
@@ -309,6 +311,9 @@ export class NetworkTransport {
   }
   emote(key) {
     this.send("emote", key);
+  }
+  report(id) {
+    this.send("report", id);
   }
 }
 export class SocketTransport extends NetworkTransport {

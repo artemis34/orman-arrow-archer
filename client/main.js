@@ -55,6 +55,7 @@ import { roomCode, practiceBots } from "../shared/online.js";
 import { World } from "../shared/world.js";
 import { SKINS, UPGRADES, RULES } from "../shared/config.js";
 import { recommendUpgrade } from "../shared/upgrade-advisor.js";
+import { REPLACEMENT_NAME } from "../shared/name-filter.js";
 const $ = (id) => document.getElementById(id),
   show = (id, visible) => $(id).classList.toggle("hidden", !visible),
   text = (id, value) => {
@@ -176,6 +177,9 @@ const appBuild = import.meta.env.MODE === "app";
 const appServer =
   import.meta.env.VITE_SERVER_URL ||
   "https://orman-arrow-archer.cangunes1995.workers.dev";
+// Google sign-in is refused inside app WebViews and would also require Sign
+// in with Apple and in-app account deletion; the app plays as a guest.
+if (appBuild) $("account-options").classList.add("hidden");
 const initialServer =
   (cloudflare
     ? query.get("server") || (appBuild ? appServer : location.origin)
@@ -484,8 +488,91 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => show("toast", false), 1100);
 }
+// Players this device blocked: their names read "Okçu" everywhere and their
+// emotes are hidden. Kept on the device; reports go to the server instead.
+const nameKey = (name) => String(name).toLocaleLowerCase("tr");
+const blocked = new Set(
+  (() => {
+    try {
+      const saved = JSON.parse(preferences.get("wildbow-blocked") || "[]");
+      return Array.isArray(saved)
+        ? saved.filter((n) => typeof n === "string").slice(-100)
+        : [];
+    } catch {
+      return [];
+    }
+  })(),
+);
+const reported = new Set();
+const blockedName = (name) =>
+  typeof name === "string" && blocked.has(nameKey(name))
+    ? REPLACEMENT_NAME
+    : name;
+/** Idempotent: snapshots may reuse roster objects across ticks. */
+function maskBlocked(list) {
+  for (const p of list || []) {
+    const real = p.originalName ?? p.name;
+    if (p.id !== myId && !p.bot && blocked.has(nameKey(real))) {
+      p.originalName = real;
+      p.name = REPLACEMENT_NAME;
+    } else if (p.originalName !== undefined) {
+      p.name = p.originalName;
+      delete p.originalName;
+    }
+  }
+}
+function renderPlayers() {
+  const others = (state?.roster || []).filter((p) => !p.bot && p.id !== myId);
+  if (!others.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "Bu arenada başka oyuncu yok.";
+    $("players-list").replaceChildren(empty);
+    return;
+  }
+  $("players-list").replaceChildren(
+    ...others.map((p) => {
+      const real = p.originalName ?? p.name,
+        key = nameKey(real);
+      const row = document.createElement("div");
+      row.className = "player-row";
+      const name = document.createElement("span");
+      name.textContent = real;
+      const block = document.createElement("button");
+      block.type = "button";
+      block.textContent = blocked.has(key) ? "Engeli kaldır" : "Engelle";
+      bindAction(block, () => {
+        if (blocked.has(key)) blocked.delete(key);
+        else blocked.add(key);
+        preferences.set("wildbow-blocked", JSON.stringify([...blocked]));
+        maskBlocked(state?.players);
+        maskBlocked(state?.roster);
+        renderPlayers();
+      });
+      const report = document.createElement("button");
+      report.type = "button";
+      report.disabled = reported.has(p.id);
+      report.textContent = reported.has(p.id) ? "Bildirildi" : "Bildir";
+      bindAction(report, () => {
+        transport?.report(p.id);
+        reported.add(p.id);
+        toast("Bildirim gönderildi · Teşekkürler");
+        renderPlayers();
+      });
+      row.append(name, block, report);
+      return row;
+    }),
+  );
+}
+bindAction($("players-open"), () => {
+  const open = $("players-list").classList.contains("hidden");
+  show("players-list", open);
+  if (open) renderPlayers();
+});
 function consume(next) {
   state = next;
+  maskBlocked(next.players);
+  maskBlocked(next.roster);
+  maskBlocked(next.match?.results);
   if (!playing) return;
   const me = next.players.find((p) => p.id === myId);
   if (me) {
@@ -498,6 +585,10 @@ function consume(next) {
   }
   for (const e of next.events || []) {
     if (e.type === "emote" && Object.hasOwn(EMOTES, e.key)) {
+      if (
+        next.players.find((p) => p.id === e.owner)?.originalName !== undefined
+      )
+        continue;
       scene.feedback.show(
         e.owner,
         EMOTES[e.key].icon,
@@ -509,8 +600,8 @@ function consume(next) {
       const row = document.createElement("div");
       row.className = "kill-entry";
       const b = document.createElement("b");
-      b.textContent = e.killer;
-      row.append(b, document.createTextNode("  ↗  " + e.name));
+      b.textContent = blockedName(e.killer);
+      row.append(b, document.createTextNode("  ↗  " + blockedName(e.name)));
       $("kill-feed").replaceChildren(row);
       if (e.owner) {
         scene.feedback.kill(e.owner, e.x, e.z);
@@ -732,6 +823,8 @@ function restoreTutorialLobby() {
 }
 function leave() {
   keepAwake(false);
+  reported.clear();
+  show("players-list", false);
   emotes.reset();
   audio.stopAll();
   playing = false;
@@ -1127,7 +1220,7 @@ function updateHud(current) {
   if (!me.alive) {
     text(
       "death-summary",
-      `${me.kills} eleme · ${me.assists || 0} asist · Seviye ${me.level}${me.lastDeath ? ` · Son vuruş: ${me.lastDeath.killer} (${me.lastDeath.amount})` : ""}`,
+      `${me.kills} eleme · ${me.assists || 0} asist · Seviye ${me.level}${me.lastDeath ? ` · Son vuruş: ${blockedName(me.lastDeath.killer)} (${me.lastDeath.amount})` : ""}`,
     );
     $("respawn").disabled = !!match?.zone || me.respawnIn > 0.05;
     $("respawn").firstChild.textContent = !!match?.zone

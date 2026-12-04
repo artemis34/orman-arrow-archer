@@ -1,6 +1,7 @@
 import { applyArrowImpact, redirectRicochet } from "./skills.js";
 import { PowerupSystem, attackRate, arrowPower } from "./powerups.js";
 import { recommendUpgrade } from "./upgrade-advisor.js";
+import { safeName } from "./name-filter.js";
 import { selectTarget, aimedAngle } from "./aim.js";
 import { FreeForAll } from "./modes.js";
 import { clearShot } from "./aim.js";
@@ -244,11 +245,7 @@ export class World {
       return null;
     const p = {
       id,
-      name:
-        (typeof name === "string" ? name : "Gezgin")
-          .replace(/[<>\x00-\x1f]/g, "")
-          .trim()
-          .slice(0, 16) || "Gezgin",
+      name: bot ? name : safeName(name),
       skin: clamp(Math.floor(Number.isFinite(skin) ? skin : 0), 0, 3),
       bot,
       ...this.spawnPoint(bot ? 5 : 10),
