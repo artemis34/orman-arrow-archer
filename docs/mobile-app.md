@@ -38,6 +38,10 @@ Xcode'da _Signing & Capabilities_ bölümünden Apple hesabını seçip telefona
 
 Başka bir sunucuyla denemek için `.env.app` içindeki adresi değiştir veya derlemeden önce `VITE_SERVER_URL=... npm run build:app` kullan.
 
+## App Store
+
+Adım adım gönderim rehberi, hazır mağaza metinleri, gizlilik etiketi yanıtları ve TestFlight kurulumu: [app-store.md](app-store.md).
+
 ## Mağazaya kadar kalan işler
 
 1. **Kimlik ve imza:** Uygulama kimliğini kesinleştir. Android için yükleme anahtarı (keystore) oluştur ve gizli tut; iOS için Apple Developer hesabı, sertifika ve provisioning. İmzalı sürüm derlemeleri CI'ye gizli anahtarlarla eklenebilir.
