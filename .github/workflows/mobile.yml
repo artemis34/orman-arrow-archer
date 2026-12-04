@@ -63,6 +63,8 @@ jobs:
           gh release upload android-test wildbow-test.apk --clobber
   ios:
     name: iOS simulator build
+    # macOS minutes cost 10x in private repositories: there, run on demand.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: macos-15
     timeout-minutes: 45
     steps:
