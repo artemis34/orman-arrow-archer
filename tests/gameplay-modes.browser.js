@@ -182,7 +182,8 @@ try {
       await expect.poll(() => p.x - x).toBeGreaterThan(0.4);
       if (touch) await up();
       else await page.keyboard.up("KeyD");
-      await expect.poll(() => Math.hypot(p.vx, p.vz)).toBe(0);
+      // Crowd separation can leave a ~1e-29 floating-point residue.
+      await expect.poll(() => Math.hypot(p.vx, p.vz)).toBeLessThan(1e-6);
       if (touch) {
         await down();
         await move(240);
