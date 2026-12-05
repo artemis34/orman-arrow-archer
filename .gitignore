@@ -8,3 +8,5 @@ dist-cloudflare/
 *.log
 test-results/
 playwright-report/
+dist-app
+ios/build/

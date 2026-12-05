@@ -13,8 +13,7 @@ export function automaticHealReady(me) {
     me.maxHp > 0 &&
     me.hp > 0 &&
     me.hp <= me.maxHp * AUTO_HEAL_FRACTION &&
-    me.healCd <= 0 &&
-    !(me.levelGuard > 0)
+    me.healCd <= 0
   );
 }
 /** A target sits ahead of the thumb, in any direction; it never chases it outward. */
@@ -82,11 +81,4 @@ export class OverpullDash {
     this.previous = { x: dx, y: dy };
     return false;
   }
-}
-export function joystickCard(dx, dy, radius) {
-  if (![dx, dy, radius].every(Number.isFinite) || radius <= 0) return -1;
-  if (Math.hypot(dx, dy) < Math.max(26, radius * 0.85)) return -1;
-  if (dy > Math.abs(dx) * 0.8) return -1;
-  if (Math.abs(dx) >= Math.abs(dy) * 0.8) return dx < 0 ? 0 : 2;
-  return dy < 0 ? 1 : -1;
 }

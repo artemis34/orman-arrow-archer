@@ -2,6 +2,13 @@ import { FirstGameTutorial } from "./first-game-tutorial.js";
 import { EMOTES, EMOTE_RULES } from "../shared/emotes.js";
 import { setupEmotes } from "./emotes-ui.js";
 import { warmupRenderer } from "./renderer-warmup.js";
+import {
+  nativeApp,
+  haptic,
+  keepAwake,
+  hideSplash,
+  setupNativeShell,
+} from "./native.js";
 import { PERK_SUMMARY } from "./perk-summary.js";
 import { setupPanels } from "./panels.js";
 import { bindAction } from "./ui.js";
@@ -12,7 +19,7 @@ import { POWERUPS } from "../shared/powerups.js";
 import { preferences } from "./preferences.js";
 import { setupPerformanceMonitor } from "./performance-monitor.js";
 import { RenderCadence } from "./render-cadence.js";
-import { UpgradeReadingWindow } from "./upgrade-reading.js";
+import { AdaptiveQuality } from "./adaptive-quality.js";
 import { presentationTarget } from "./auto-target.js";
 import { cooldownText, matchAllowsInput } from "./one-finger.js";
 import { controlModeFor, saveControlMode } from "./control-preferences.js";
@@ -38,6 +45,7 @@ import "./compact-ui.css";
 import "./performance-monitor.css";
 import "./emotes.css";
 import "./one-finger.css";
+import "./flow.css";
 import { ArenaScene } from "./scene.js";
 import { AudioEngine } from "./audio.js";
 import { Controls } from "./controls.js";
@@ -46,7 +54,8 @@ import { WebSocketTransport } from "./websocket.js";
 import { roomCode, practiceBots } from "../shared/online.js";
 import { World } from "../shared/world.js";
 import { SKINS, UPGRADES, RULES } from "../shared/config.js";
-const upgradeReading = new UpgradeReadingWindow();
+import { recommendUpgrade } from "../shared/upgrade-advisor.js";
+import { REPLACEMENT_NAME } from "../shared/name-filter.js";
 const $ = (id) => document.getElementById(id),
   show = (id, visible) => $(id).classList.toggle("hidden", !visible),
   text = (id, value) => {
@@ -58,6 +67,8 @@ try {
 } catch (err) {
   $("loading").textContent =
     "WebGL başlatılamadı. Donanım hızlandırmayı açıp güncel bir tarayıcıyla tekrar dene.";
+  // In the app, reveal this message instead of leaving the launch screen up.
+  hideSplash();
   throw err;
 }
 const audio = new AudioEngine(),
@@ -91,18 +102,33 @@ let playing = false,
   accumulator = 0,
   hudAt = 0,
   choicesKey = "",
-  upgradesCollapsed = false,
   lastLevel = 1,
   toastTimer,
   joining = false,
   joiningTransport = null,
   tutorialReturn = null,
-  guardWasActive = false;
+  respawnRequestedAt = -Infinity;
 const performanceMonitor = setupPerformanceMonitor({
   parent: document.querySelector(".arena-map"),
   enabled: preferences.get("wildbow-performance") === "true",
 });
 const renderCadence = new RenderCadence();
+// "Dengeli" graphics step down by themselves on phones that drop frames.
+const autoQuality = new AdaptiveQuality(
+  Number(preferences.get("wildbow-auto-quality")) || 0,
+);
+let qualityPreference = null;
+function applyQuality() {
+  const quality = preferences.get("wildbow-quality") || "balanced";
+  if (qualityPreference !== null && quality !== qualityPreference) {
+    // A manual choice starts the automatic steps over.
+    autoQuality.step = 0;
+    autoQuality.reset();
+    preferences.set("wildbow-auto-quality", "0");
+  }
+  qualityPreference = quality;
+  scene.setQuality(quality, quality === "balanced" ? autoQuality.step : 0);
+}
 const tutorial = new FirstGameTutorial({
   get: preferences.get,
   set: preferences.set,
@@ -146,8 +172,18 @@ const emotes = setupEmotes({
     (!state?.match || state.match.phase === "playing"),
   announce: (message) => toast(message),
 });
+// The iOS/Android app is served from the device, so it names its server.
+const appBuild = import.meta.env.MODE === "app";
+const appServer =
+  import.meta.env.VITE_SERVER_URL ||
+  "https://orman-arrow-archer.cangunes1995.workers.dev";
+// Google sign-in is refused inside app WebViews and would also require Sign
+// in with Apple and in-app account deletion; the app plays as a guest.
+if (appBuild) $("account-options").classList.add("hidden");
 const initialServer =
-  (cloudflare ? query.get("server") || location.origin : null) ||
+  (cloudflare
+    ? query.get("server") || (appBuild ? appServer : location.origin)
+    : null) ||
   query.get("server") ||
   preferences.get("wildbow-server") ||
   import.meta.env.VITE_SERVER_URL ||
@@ -163,7 +199,7 @@ const progression = setupProgression({
     performanceMonitor.setEnabled(
       preferences.get("wildbow-performance") === "true",
     );
-    scene.setQuality(preferences.get("wildbow-quality") || "balanced");
+    applyQuality();
     controls.setDoubleTapDash(preferences.get("wildbow-doubletap") !== "false");
     controls.setOneFingerAssists({
       overpull: preferences.get("wildbow-overpull") !== "false",
@@ -315,7 +351,8 @@ bindAction($("copy-invite"), async () => {
     text("join-status", "Oda kodu 3–24 harf, rakam veya tire içermeli.");
     return;
   }
-  const invite = new URL(location.href);
+  // An app invite opens the same room in a browser on the public site.
+  const invite = new URL(appBuild ? appServer : location.href);
   invite.searchParams.set("room", room);
   invite.searchParams.set("format", format);
   invite.searchParams.delete("match");
@@ -433,48 +470,10 @@ addEventListener("keydown", (e) => {
     b?.click();
   }
 });
-bindAction($("upgrades-collapse"), () => {
-  upgradesCollapsed = true;
-  show("upgrades", false);
-  show("upgrade-reminder", !!choicesKey);
-  upgradeReading.pause();
-  controls.refreshUpgrade();
-});
-bindAction($("upgrade-reminder"), () => {
-  upgradesCollapsed = !upgradesCollapsed;
-  show("upgrades", !upgradesCollapsed);
-  show("upgrade-reminder", upgradesCollapsed && !!choicesKey);
-  if (!upgradesCollapsed) upgradeReading.start();
-  else upgradeReading.pause();
-  controls.refreshUpgrade();
-});
-// UI actions use the same upgrade request as a card tap; no protocol change.
-controls.upgradeChoices = () => {
-  const me = state?.players.find((p) => p.id === myId);
-  return playing &&
-    choicesKey &&
-    !upgradesCollapsed &&
-    me?.alive &&
-    me.choices.length
-    ? `${choicesKey}:${me.level}:${state.match?.round || 0}`
-    : "";
-};
-// Start from visible cards, not the older authority timestamp: network delay
-// must not consume the player's reading time. Explicit selections stay instant.
-controls.upgradeReadRemaining = () =>
-  choicesKey ? upgradeReading.remaining() : 0;
-controls.onUpgradePreview = (index) => {
-  for (const [i, card] of [...$("upgrade-options").children].entries())
-    card.classList.toggle("stick-selected", i === index);
-};
 controls.onDashTarget = (point) => {
   show(
     "dash-target",
-    !!point &&
-      playing &&
-      controls.oneHanded &&
-      matchAllowsInput(state?.match) &&
-      !(state?.players.find((p) => p.id === myId)?.levelGuard > 0),
+    !!point && playing && controls.oneHanded && matchAllowsInput(state?.match),
   );
   if (point) {
     text("dash-target", cooldownText(point.cooldown, true) || "ϟ");
@@ -483,34 +482,113 @@ controls.onDashTarget = (point) => {
     $("dash-target").style.top = `${point.y}px`;
   }
 };
-controls.onUpgradeChoose = (index) =>
-  $("upgrade-options").children[index]?.click();
 function toast(message) {
   text("toast", message);
   show("toast", true);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => show("toast", false), 1100);
 }
+// Players this device blocked: their names read "Okçu" everywhere and their
+// emotes are hidden. Kept on the device; reports go to the server instead.
+const nameKey = (name) => String(name).toLocaleLowerCase("tr");
+const blocked = new Set(
+  (() => {
+    try {
+      const saved = JSON.parse(preferences.get("wildbow-blocked") || "[]");
+      return Array.isArray(saved)
+        ? saved.filter((n) => typeof n === "string").slice(-100)
+        : [];
+    } catch {
+      return [];
+    }
+  })(),
+);
+const reported = new Set();
+const blockedName = (name) =>
+  typeof name === "string" && blocked.has(nameKey(name))
+    ? REPLACEMENT_NAME
+    : name;
+/** Idempotent: snapshots may reuse roster objects across ticks. */
+function maskBlocked(list) {
+  for (const p of list || []) {
+    const real = p.originalName ?? p.name;
+    if (p.id !== myId && !p.bot && blocked.has(nameKey(real))) {
+      p.originalName = real;
+      p.name = REPLACEMENT_NAME;
+    } else if (p.originalName !== undefined) {
+      p.name = p.originalName;
+      delete p.originalName;
+    }
+  }
+}
+function renderPlayers() {
+  const others = (state?.roster || []).filter((p) => !p.bot && p.id !== myId);
+  if (!others.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "Bu arenada başka oyuncu yok.";
+    $("players-list").replaceChildren(empty);
+    return;
+  }
+  $("players-list").replaceChildren(
+    ...others.map((p) => {
+      const real = p.originalName ?? p.name,
+        key = nameKey(real);
+      const row = document.createElement("div");
+      row.className = "player-row";
+      const name = document.createElement("span");
+      name.textContent = real;
+      const block = document.createElement("button");
+      block.type = "button";
+      block.textContent = blocked.has(key) ? "Engeli kaldır" : "Engelle";
+      bindAction(block, () => {
+        if (blocked.has(key)) blocked.delete(key);
+        else blocked.add(key);
+        preferences.set("wildbow-blocked", JSON.stringify([...blocked]));
+        maskBlocked(state?.players);
+        maskBlocked(state?.roster);
+        renderPlayers();
+      });
+      const report = document.createElement("button");
+      report.type = "button";
+      report.disabled = reported.has(p.id);
+      report.textContent = reported.has(p.id) ? "Bildirildi" : "Bildir";
+      bindAction(report, () => {
+        transport?.report(p.id);
+        reported.add(p.id);
+        toast("Bildirim gönderildi · Teşekkürler");
+        renderPlayers();
+      });
+      row.append(name, block, report);
+      return row;
+    }),
+  );
+}
+bindAction($("players-open"), () => {
+  const open = $("players-list").classList.contains("hidden");
+  show("players-list", open);
+  if (open) renderPlayers();
+});
 function consume(next) {
   state = next;
+  maskBlocked(next.players);
+  maskBlocked(next.roster);
+  maskBlocked(next.match?.results);
   if (!playing) return;
   const me = next.players.find((p) => p.id === myId);
   if (me) {
     controls.latestState = next;
     controls.latestMe = me;
-    const guarded = me.levelGuard > 0;
-    if (guarded && !guardWasActive) {
-      panels.close();
-      emotes.close();
-    }
     controls.active =
       me.alive &&
       (!next.match || next.match.phase !== "results") &&
       $("help").classList.contains("hidden");
-    guardWasActive = guarded;
   }
   for (const e of next.events || []) {
     if (e.type === "emote" && Object.hasOwn(EMOTES, e.key)) {
+      if (
+        next.players.find((p) => p.id === e.owner)?.originalName !== undefined
+      )
+        continue;
       scene.feedback.show(
         e.owner,
         EMOTES[e.key].icon,
@@ -522,8 +600,8 @@ function consume(next) {
       const row = document.createElement("div");
       row.className = "kill-entry";
       const b = document.createElement("b");
-      b.textContent = e.killer;
-      row.append(b, document.createTextNode("  ↗  " + e.name));
+      b.textContent = blockedName(e.killer);
+      row.append(b, document.createTextNode("  ↗  " + blockedName(e.name)));
       $("kill-feed").replaceChildren(row);
       if (e.owner) {
         scene.feedback.kill(e.owner, e.x, e.z);
@@ -537,7 +615,7 @@ function consume(next) {
       if (e.owner === myId || e.target === myId) {
         audio.play("hit");
         if (e.target === myId && preferences.get("wildbow-haptics") !== "false")
-          navigator.vibrate?.(18);
+          haptic();
       }
     } else if (e.type === "leech") {
       scene.feedback.show(e.owner, `+${e.amount.toFixed(1)}`, "heal");
@@ -695,6 +773,7 @@ async function join(isTutorial = false) {
     tutorial.stop();
     if (isTutorial) tutorial.start(controls.oneHanded, true, true);
     performanceMonitor.reset();
+    autoQuality.reset();
     resultKey = "";
     controls.active = true;
     controls.reset();
@@ -702,7 +781,6 @@ async function join(isTutorial = false) {
     syncAutoFire();
     lastLevel = 1;
     choicesKey = "";
-    upgradesCollapsed = false;
     accumulator = 0;
     state = transport.online ? null : transport.world.snapshot(myId);
     show("lobby", false);
@@ -710,7 +788,7 @@ async function join(isTutorial = false) {
     document.body.classList.add("playing");
     text("connection", transport.online ? "ONLINE" : "YEREL");
     panels.close();
-    guardWasActive = false;
+    keepAwake(true);
   } catch (error) {
     candidate?.close();
     text("join-status", error.message);
@@ -744,6 +822,9 @@ function restoreTutorialLobby() {
   setRoomAccess(privateRoom);
 }
 function leave() {
+  keepAwake(false);
+  reported.clear();
+  show("players-list", false);
   emotes.reset();
   audio.stopAll();
   playing = false;
@@ -758,14 +839,7 @@ function leave() {
   panels.close();
   state = atHome.snapshot();
   scene.setMap(atHome.obstacles);
-  for (const id of [
-    "hud",
-    "death",
-    "upgrades",
-    "help",
-    "upgrade-reminder",
-    "round-results",
-  ])
+  for (const id of ["hud", "death", "upgrades", "help", "round-results"])
     show(id, false);
   show("lobby", true);
   document.body.classList.remove("playing");
@@ -935,12 +1009,11 @@ function updateHud(current) {
     controls.oneHanded && controls.autoHeal ? "OTO · +25" : "+25 CAN",
   );
   $("health-fill").classList.toggle("critical", me.hp < me.maxHp * 0.3);
-  const abilitiesAllowed =
-    me.alive && matchAllowsInput(current.match) && !(me.levelGuard > 0);
+  const abilitiesAllowed = me.alive && matchAllowsInput(current.match);
   $("dash").disabled = !abilitiesAllowed || me.dashCd > 0;
   $("heal").disabled = !abilitiesAllowed || me.healCd > 0 || me.hp >= me.maxHp;
   $("dash").title = !abilitiesAllowed
-    ? "Karşılaşma başladığında ve koruma bittiğinde atılabilirsin"
+    ? "Karşılaşma başladığında atılabilirsin"
     : me.dashCd > 0
       ? `Atılma ${cooldownText(me.dashCd, true)} sn sonra hazır`
       : "Atıl · Space / sağ tık";
@@ -950,15 +1023,6 @@ function updateHud(current) {
       : me.healCd > 0
         ? `Can yenileme ${cooldownText(me.healCd)} sn sonra hazır`
         : "25'e kadar can yenile · E";
-  $("hud").classList.toggle("guarded", me.levelGuard > 0);
-  text(
-    "guard-time",
-    me.levelGuard > 0 ? `KORUMA ${me.levelGuard.toFixed(1)}s` : "",
-  );
-  text(
-    "reminder-time",
-    me.levelGuard > 0 ? `${Math.ceil(me.levelGuard)}s` : "",
-  );
   const charge = Math.round(me.charge * 100);
   document
     .querySelector(".arena-charge")
@@ -985,19 +1049,17 @@ function updateHud(current) {
   );
   text(
     "player-status",
-    me.levelGuard > 0
-      ? "SEÇİM KORUMASI"
-      : me.spawnShield > 0
-        ? "DOĞUŞ KALKANI"
-        : me.hidden
-          ? "ÇALIDA GİZLENDİN"
-          : buff
-            ? `${buff.icon} ${buff.description} · ${Math.ceil(me.buffTime)}s`
-            : controls.oneHanded && controls.autoHeal
-              ? me.healCd > 0
-                ? `CAN DESTEĞİ · ${cooldownText(me.healCd)} sn`
-                : "CAN DESTEĞİ HAZIR · %35'TE OTO"
-              : "İZİNİ BIRAK",
+    me.spawnShield > 0
+      ? "DOĞUŞ KALKANI"
+      : me.hidden
+        ? "ÇALIDA GİZLENDİN"
+        : buff
+          ? `${buff.icon} ${buff.description} · ${Math.ceil(me.buffTime)}s`
+          : controls.oneHanded && controls.autoHeal
+            ? me.healCd > 0
+              ? `CAN DESTEĞİ · ${cooldownText(me.healCd)} sn`
+              : "CAN DESTEĞİ HAZIR · %35'TE OTO"
+            : "İZİNİ BIRAK",
   );
   const measuredPing =
     Number.isFinite(transport.ping) &&
@@ -1090,30 +1152,41 @@ function updateHud(current) {
   }
   if (me.level > lastLevel) {
     audio.play("level");
-
+    // A message that explains the level (e.g. a supply drop) takes priority.
+    if (me.choices.length && $("toast").classList.contains("hidden"))
+      toast(`✧ SEVİYE ${me.level} · Kart seç`);
     lastLevel = me.level;
   }
   const ck =
     me.alive && me.choices.length
-      ? `${me.level}:${me.pending}:${controls.oneHanded}:${me.choices.join(",")}`
+      ? `${me.level}:${me.pending}:${me.choices.join(",")}`
       : "";
   if (ck !== choicesKey) {
     choicesKey = ck;
-    text("upgrade-count", me.pending > 1 ? `· ${me.pending} bekliyor` : "");
-    upgradesCollapsed = false;
+    text("upgrade-count", me.pending > 1 ? `+${me.pending - 1}` : "");
     show("upgrades", !!ck);
-    show("upgrade-reminder", false);
+    // Cards never pause the fight. A shrinking bar shows when the authority
+    // will pick the ★ recommended card for a player who keeps on fighting.
+    const timer = document.createElement("i");
+    // End slightly early: online the cards arrive after the authority's
+    // offer, and a tap after its deadline would lose to the automatic pick.
+    timer.style.animationDuration = `${Math.max(1, RULES.upgradeAutoPick - 0.5)}s`;
+    $("upgrade-timer").replaceChildren(timer);
+    const recommended = recommendUpgrade(me.choices, me.upgrades, me.level);
     $("upgrade-options").replaceChildren(
       ...me.choices.map((key, i) => {
         const u = UPGRADES[key],
           b = document.createElement("button");
+        if (i === recommended) {
+          b.classList.add("recommended");
+          const badge = document.createElement("span");
+          badge.className = "perk-star";
+          badge.textContent = "★";
+          b.append(badge);
+        }
         for (const [tag, cls, value] of [
           ["span", "perk-icon", u.icon],
-          [
-            "span",
-            "perk-key",
-            controls.oneHanded ? ["←", "↑", "→"][i] : `${i + 1}`,
-          ],
+          ["span", "perk-key", `${i + 1}`],
           ["strong", "perk-name", u.name],
           ["span", "perk-value", PERK_SUMMARY[key][0]],
           ["small", "perk-note", PERK_SUMMARY[key][1]],
@@ -1123,21 +1196,31 @@ function updateHud(current) {
           el.textContent = value;
           b.append(el);
         }
-        b.setAttribute("aria-label", u.name + ": " + u.description);
+        b.setAttribute(
+          "aria-label",
+          `${u.name}: ${u.description}${i === recommended ? " · Önerilen, süre bitince seçilir" : ""}`,
+        );
         b.title = u.description;
-        bindAction(b, () => transport.choose(key));
+        bindAction(
+          b,
+          () => {
+            transport.choose(key);
+            // Hide at once; the next snapshot brings any queued offer back.
+            show("upgrades", false);
+          },
+          // In the thumb zone a drag that starts on a card is walking, not
+          // choosing: hand that finger straight to the movement stick.
+          { onDrag: (event, start) => controls.walkFrom(event, start) },
+        );
         return b;
       }),
     );
-    if (ck) upgradeReading.start();
-    else upgradeReading.clear();
-    controls.refreshUpgrade();
   }
   show("death", !me.alive && !finished);
   if (!me.alive) {
     text(
       "death-summary",
-      `${me.kills} eleme · ${me.assists || 0} asist · Seviye ${me.level}${me.lastDeath ? ` · Son vuruş: ${me.lastDeath.killer} (${me.lastDeath.amount})` : ""}`,
+      `${me.kills} eleme · ${me.assists || 0} asist · Seviye ${me.level}${me.lastDeath ? ` · Son vuruş: ${blockedName(me.lastDeath.killer)} (${me.lastDeath.amount})` : ""}`,
     );
     $("respawn").disabled = !!match?.zone || me.respawnIn > 0.05;
     $("respawn").firstChild.textContent = !!match?.zone
@@ -1150,9 +1233,22 @@ function updateHud(current) {
           ? "Takım elendi · Yeni turu bekle "
           : "Elendin · Yeni turu bekle "
       : me.respawnIn > 0.05
-        ? `Yeniden doğuş: ${Math.ceil(me.respawnIn)}s `
+        ? `${Math.ceil(me.respawnIn)} sn sonra arenaya dönüyorsun `
         : "Yeniden doğ ";
-  }
+    // Keep the loop flowing: return automatically as soon as the authority
+    // allows it. Retry once a second in case an online request crossed the
+    // timer boundary; "Ana menüye dön" stays available meanwhile.
+    if (
+      !finished &&
+      !match?.zone &&
+      me.respawnIn <= 0.05 &&
+      performance.now() - respawnRequestedAt > 1000
+    ) {
+      respawnRequestedAt = performance.now();
+      transport.respawn();
+      controls.reset();
+    }
+  } else respawnRequestedAt = -Infinity;
   const ctx = $("minimap").getContext("2d"),
     size = 160,
     scale = size / RULES.size;
@@ -1296,11 +1392,23 @@ function frame(now) {
     lastTime = now;
     return;
   }
-  // Keep full visual quality without submitting 120/144 GPU frames for the
-  // same 30 Hz world. Input networking has its independent timer below.
+  // Draw on whole display refreshes (90 Hz: every frame, 120/144 Hz: every
+  // second one) so motion never judders; the lobby idles near 30 FPS.
+  // Input networking has its independent timer below.
   if (!renderCadence.due(now, playing ? 60 : 30)) return;
-  const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.1));
+  const elapsed = now - lastTime;
+  const dt = Math.max(0, Math.min(elapsed / 1000, 0.1));
   lastTime = now;
+  if (playing && qualityPreference === "balanced") {
+    const step = autoQuality.observe(
+      elapsed,
+      renderCadence.expectedInterval(60),
+    );
+    if (step !== null) {
+      preferences.set("wildbow-auto-quality", String(step));
+      applyQuality();
+    }
+  }
   // Background mobile tabs stop sending input, allowing abandoned Cloudflare
   // sessions to expire instead of leaving a bot arena running indefinitely.
   if (cloudflare && playing && transport?.online && document.hidden) return;
@@ -1316,6 +1424,7 @@ function frame(now) {
     }
     accumulator -= 1 / RULES.tick;
   }
+  pumpOnlineInput();
   const view =
     playing && transport
       ? transport.view(accumulator * RULES.tick) || state
@@ -1339,19 +1448,33 @@ function frame(now) {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) upgradeReading.pause();
-  else if (!upgradesCollapsed) upgradeReading.resume();
   performanceMonitor.reset();
+  autoQuality.reset();
   renderCadence.reset();
   lastTime = performance.now();
 });
-// Network input must keep its cadence even when rendering is slow. Otherwise a
-// busy mobile GPU can trigger the authority's stale-input watchdog mid-draw.
-setInterval(() => {
-  if (!playing || !transport?.online || document.hidden) return;
-  const me = transport.localPose() || state?.players.find((p) => p.id === myId);
-  transport.step(controls.sample(me, state, scene.obstacles));
-}, 1000 / RULES.tick);
+// Online input runs on a fixed 30 Hz schedule. Each frame (and a backup timer
+// for when a busy GPU delays frames) sends every tick that is due, stamped with
+// its scheduled time. Timer jitter therefore never changes the local archer's
+// on-screen speed, and slow rendering cannot trip the server's stale watchdog.
+const INPUT_INTERVAL = 1000 / RULES.tick;
+let inputDueAt = null;
+function pumpOnlineInput(now = performance.now()) {
+  if (!playing || !transport?.online || document.hidden) {
+    inputDueAt = null;
+    return;
+  }
+  // Start, or resynchronise after a stall instead of bursting old ticks.
+  if (inputDueAt === null || now - inputDueAt > 4 * INPUT_INTERVAL)
+    inputDueAt = now;
+  for (let sent = 0; now >= inputDueAt && sent < 3; sent++) {
+    const me =
+      transport.localPose() || state?.players.find((p) => p.id === myId);
+    transport.step(controls.sample(me, state, scene.obstacles), inputDueAt);
+    inputDueAt += INPUT_INTERVAL;
+  }
+}
+setInterval(pumpOnlineInput, INPUT_INTERVAL / 2);
 controls.onNoTarget = () => toast("Hedef yok");
 addEventListener("resize", () =>
   transport?.updateView?.(scene.networkRadius()),
@@ -1378,21 +1501,43 @@ async function startPresentation() {
     show("loading", false);
     show("lobby", true);
     requestAnimationFrame(frame);
+    hideSplash();
   }
 }
+// Android back closes the open sheet, then leaves the match; in the lobby it
+// sends the app to the background. Leaving the app drops held fingers.
+setupNativeShell({
+  onBack() {
+    if (!$("help").classList.contains("hidden")) help(false);
+    else if (!$("collection").classList.contains("hidden"))
+      $("collection-close").click();
+    else if (playing) leave();
+    else return false;
+    return true;
+  },
+  onBackground() {
+    controls.reset();
+    audio.stopAll();
+  },
+});
 startPresentation();
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker
-    .register(new URL("sw.js", document.baseURI))
-    .then(() => navigator.serviceWorker.ready)
-    .then((registration) => {
-      registration.active?.postMessage({
-        type: "CACHE_ASSETS",
-        urls: performance
-          .getEntriesByType("resource")
-          .map((entry) => entry.name),
-      });
-    })
-    .catch(() => {});
+// Offline caching is optional. Sandboxed frames and app WebViews (a later
+// iOS/Android shell) can throw just from reading navigator.serviceWorker.
+try {
+  if (!nativeApp && "serviceWorker" in navigator && import.meta.env.PROD)
+    navigator.serviceWorker
+      .register(new URL("sw.js", document.baseURI))
+      .then(() => navigator.serviceWorker.ready)
+      .then((registration) => {
+        registration.active?.postMessage({
+          type: "CACHE_ASSETS",
+          urls: performance
+            .getEntriesByType("resource")
+            .map((entry) => entry.name),
+        });
+      })
+      .catch(() => {});
+} catch {
+  /* Play without the offline cache. */
 }
 // Deliberately expose no mutable world or socket on window.

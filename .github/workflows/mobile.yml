@@ -1,0 +1,89 @@
+name: Mobile apps
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    name: Android debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      # Only to refresh the APK on the "android-test" pre-release.
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # Capacitor 8 builds with JDK 21; the runner already ships the Android SDK.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync android
+      - name: Build the debug APK
+        working-directory: android
+        # Maven Central sometimes rate-limits shared runners (HTTP 429).
+        run: >
+          ./gradlew assembleDebug --no-daemon --stacktrace ||
+          (sleep 60 && ./gradlew assembleDebug --no-daemon --stacktrace)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wildbow-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      # A fixed link that opens straight on a phone (no zip, no sign-in):
+      # releases/download/android-test/wildbow-test.apk
+      - name: Refresh the test APK on the android-test pre-release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp android/app/build/outputs/apk/debug/app-debug.apk wildbow-test.apk
+          notes="Telefonda denemek için debug sürümü. Dal: ${GITHUB_REF_NAME} · Commit: ${GITHUB_SHA::7}"
+          if gh release view android-test >/dev/null 2>&1; then
+            gh release edit android-test --notes "$notes"
+          else
+            gh release create android-test --prerelease \
+              --title "Android test sürümü" --target "$GITHUB_SHA" --notes "$notes"
+          fi
+          gh release upload android-test wildbow-test.apk --clobber
+  ios:
+    name: iOS simulator build
+    # macOS minutes cost 10x in private repositories: there, run on demand.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync ios
+      # Unsigned: proves the native project, Swift packages and plugins compile.
+      # Device and App Store builds need the Apple Developer signing identity.
+      - name: Build for the iOS simulator
+        run: >
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -configuration Debug -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build

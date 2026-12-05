@@ -17,6 +17,8 @@ test("a Workers host uses native WebSocket even with a generic production build"
 });
 test("Cloudflare custom domains and explicit static frontend adapters retain native WebSocket", () => {
   assert.equal(usesCloudflare("cloudflare", null, "game.example.com"), true);
+  // Capacitor serves the app from capacitor://localhost or https://localhost.
+  assert.equal(usesCloudflare("app", null, "localhost"), true);
   assert.equal(
     usesCloudflare("production", "websocket", "cdn.example.com"),
     true,

@@ -1,3 +1,4 @@
+import { safeName } from "../shared/name-filter.js";
 import { ensureRatings } from "../shared/ranking.js";
 import {
   newProfile,
@@ -49,11 +50,7 @@ export class PlayerProfile {
         if (path === "/award") changed = award(profile, data);
         else if (path === "/activity") changed = recordActivity(profile, data);
         else if (path === "/name") {
-          profile.displayName =
-            (typeof data.name === "string" ? data.name : "Gezgin")
-              .replace(/[<>\x00-\x1f]/g, "")
-              .trim()
-              .slice(0, 16) || "Gezgin";
+          profile.displayName = safeName(data.name);
           changed = true;
         } else if (
           path === "/identity" &&

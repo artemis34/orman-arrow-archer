@@ -17,6 +17,8 @@ import {
   roomCode,
   pauseStaleInput,
   populationFor,
+  takeQueuedInput,
+  boundQueuedInputs,
 } from "../shared/online.js";
 import { PROTOCOL, SnapshotEncoder, decodeInputs } from "../shared/protocol.js";
 import { FORMATS, formatKey, createMode } from "../shared/modes.js";
@@ -25,6 +27,7 @@ import { sendEmote, drainEmotes } from "../shared/emotes.js";
 export { PlayerProfile } from "./profile.js";
 export { CommunityHub } from "./community.js";
 import { community, canonicalProfile } from "./community.js";
+import { REPLACEMENT_NAME } from "../shared/name-filter.js";
 import { authFetch } from "./auth.js";
 const ACTIVITY_KEYS = ["kills", "hits", "assists", "objectives"];
 
@@ -165,14 +168,7 @@ export class ArenaRoom {
           session.inputs.push(input);
         }
         // Bounded backlog preserves ordinary batches without accepting speed hacks.
-        while (session.inputs.length > 6) {
-          const skipped = session.inputs.shift(),
-            next = session.inputs[0];
-          for (const key of ["dash", "heal", "quickShot", "cancelShot"])
-            next[key] ||= skipped[key];
-          if (next.lockTarget === undefined)
-            next.lockTarget = skipped.lockTarget;
-        }
+        boundQueuedInputs(session.inputs);
         session.lastInput = now;
       } catch {}
       return;
@@ -296,8 +292,35 @@ export class ArenaRoom {
         this.world.mode.vote?.(this.world, session.id);
       else if (type === "emote") sendEmote(this.world, session.id, data);
       else if (type === "ping") this.send(ws, "pong");
+      else if (type === "report" && typeof data === "string")
+        this.report(session, data);
       else if (type === "view") session.viewRadius = viewRadius(data);
     }
+  }
+  /** A player reports another human in this room. Each reporter counts once
+   * per target; three different reporters rename the target to "Okçu" for
+   * the rest of the room at once, and every report is kept for review. */
+  report(session, targetId) {
+    const target = this.world?.players.get(targetId);
+    if (!target || target.bot || targetId === session.id) return;
+    session.reported ||= new Set();
+    if (session.reported.has(targetId) || session.reported.size >= 10) return;
+    session.reported.add(targetId);
+    this.reportCounts ||= new Map();
+    const reporters = this.reportCounts.get(targetId) || new Set();
+    reporters.add(session.id);
+    this.reportCounts.set(targetId, reporters);
+    const name = target.name;
+    if (reporters.size >= 3) target.name = REPLACEMENT_NAME;
+    if (this.env?.COMMUNITY)
+      this.ctx.waitUntil(
+        community(this.env, "/report", {
+          room: session.room,
+          name,
+          reporter: session.profileId || session.id,
+          count: reporters.size,
+        }).catch(() => {}),
+      );
   }
   reportPresence() {
     if (!this.env?.COMMUNITY || !this.world) return;
@@ -357,8 +380,8 @@ export class ArenaRoom {
       }
       if (!this.world) return;
       const p = this.world.players.get(session.id);
-      if (p && session.inputs?.length)
-        this.world.setInput(session.id, session.inputs.shift());
+      const input = p && takeQueuedInput(session, RULES.tick);
+      if (input) this.world.setInput(session.id, input);
       if (p) pauseStaleInput(p, now - session.lastInput);
     }
     if (!this.world) return;
@@ -672,11 +695,19 @@ export class ArenaMatchmaker {
   }
 }
 
+/** The Capacitor iOS and Android apps load the game from these origins. */
+export const APP_ORIGINS = Object.freeze([
+  "capacitor://localhost",
+  "https://localhost",
+]);
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin"),
-      allowed = env.ALLOWED_ORIGINS?.split(",").map((v) => v.trim()) || [];
+      allowed = [
+        ...APP_ORIGINS,
+        ...(env.ALLOWED_ORIGINS?.split(",").map((v) => v.trim()) || []),
+      ];
     const apiResponse = (response) => {
       if (response.status === 101) return response;
       const headers = new Headers(response.headers);
@@ -797,6 +828,13 @@ export default {
           }),
         ),
       );
+    }
+    // Moderation: newest player reports, only with the REPORTS_KEY secret.
+    if (url.pathname === "/api/reports") {
+      const key = url.searchParams.get("key") || "";
+      if (!env.REPORTS_KEY || !env.COMMUNITY || key !== env.REPORTS_KEY)
+        return new Response("Not found", { status: 404 });
+      return apiResponse(await community(env, "/reports"));
     }
     if (url.pathname === "/api/leaderboard") {
       if (!env.COMMUNITY)
