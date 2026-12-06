@@ -374,3 +374,35 @@ test("simultaneous final deaths use recorded placements without inventing a winn
     assert.equal(profile.ratings.solo.wins, 0);
   }
 });
+test("a player can delete their profile from inside the app", async (t) => {
+  const p = platform();
+  t.after(() => p.close());
+  const a = (await (await call(p.env, "/api/profile", tokenA)).json()).profile,
+    b = (await (await call(p.env, "/api/profile", tokenB)).json()).profile;
+  await call(p.env, "/api/profile/friends/request", tokenA, {
+    target: b.socialCode,
+  });
+  await call(p.env, "/api/profile/friends/accept", tokenB, {
+    target: a.socialCode,
+  });
+  await call(p.env, "/api/profile/login-reward", tokenA, {});
+  const deleted = await call(p.env, "/api/profile/delete", tokenA, {});
+  assert.equal(deleted.status, 200);
+  assert.equal((await deleted.json()).deleted, true);
+  // Gone from the other player's friends and from the leaderboard.
+  const friends = await (
+    await call(p.env, "/api/profile/friends", tokenB)
+  ).json();
+  assert.equal(friends.friends.length, 0);
+  const board = await (await call(p.env, "/api/leaderboard")).json();
+  assert.ok(!JSON.stringify(board).includes(a.socialCode));
+  // The same key now opens an empty profile: nothing of the old one is left.
+  const again = (await (await call(p.env, "/api/profile", tokenA)).json())
+    .profile;
+  assert.notEqual(again.socialCode, a.socialCode);
+  assert.equal(again.coins, 0);
+  assert.equal(
+    (await call(p.env, "/api/profile/delete", "bad", {})).status,
+    401,
+  );
+});

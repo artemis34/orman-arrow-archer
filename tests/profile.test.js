@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CATALOG,
   newProfile,
   award,
   purchase,
@@ -29,6 +30,33 @@ test("cosmetics require ownership and earned currency; forged equipment cannot c
   assert.equal(sanitizeCosmetics(p).trail, "trail-spark");
   assert.equal(sanitizeCosmetics(null, { bow: "bow-moon" }).bow, "bow-oak");
   assert.ok(!("receipts" in publicProfile(p)));
+});
+test("VIP looks cost gems, never leaves, and leaves never buy them", () => {
+  const p = newProfile();
+  p.coins = 99999;
+  assert.equal(p.gems, 0);
+  assert.equal(purchase(p, "cape-phoenix").error, "Yeterli elmas yok.");
+  assert.equal(p.coins, 99999);
+  p.gems = 1250;
+  assert.ok(purchase(p, "cape-phoenix").ok);
+  assert.equal(p.gems, 50);
+  assert.equal(p.coins, 99999);
+  assert.ok(equip(p, "cape-phoenix").ok);
+  assert.equal(sanitizeCosmetics(p).cape, "cape-phoenix");
+  // Older stored profiles have no gem balance at all.
+  const old = newProfile();
+  delete old.gems;
+  assert.ok(purchase(old, "trail-aurora").error);
+  for (const item of CATALOG.filter((i) => i.vip)) {
+    assert.equal(item.currency, "gems");
+    assert.ok(item.price >= 1000 && item.colors.length >= 3, item.id);
+  }
+  assert.equal(new Set(CATALOG.map((i) => i.id)).size, CATALOG.length);
+});
+test("the first achievements give a small taste of gems", () => {
+  const p = newProfile();
+  award(p, { receipt: "r1", kills: 0 });
+  assert.equal(p.gems, 20);
 });
 test("authoritative match receipts award once and untrusted requests cannot reach the award endpoint", async () => {
   const p = newProfile();

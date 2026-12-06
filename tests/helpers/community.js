@@ -17,6 +17,7 @@ export function platform() {
         get: async (k) => structuredClone(data.get(k)),
         put: async (k, v) => data.set(k, structuredClone(v)),
         delete: async (k) => data.delete(k),
+        deleteAll: async () => data.clear(),
         list: async ({ prefix = "" } = {}) =>
           new Map([...data].filter(([k]) => k.startsWith(prefix))),
         getAlarm: async () => alarm,

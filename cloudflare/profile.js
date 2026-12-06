@@ -8,6 +8,7 @@ import {
   publicProfile,
   recordActivity,
 } from "../shared/profile.js";
+import { rollDaily, claimLogin, claimQuest } from "../shared/daily.js";
 import { community } from "./community.js";
 /** A bearer recovery key selects this private object; it is never returned. */
 export class PlayerProfile {
@@ -38,6 +39,9 @@ export class PlayerProfile {
       const path = new URL(request.url).pathname;
       let outcome = { ok: true },
         changed = needsMigration;
+      // A new day starts before anything else, so today's quests count the
+      // award or activity this very request brings.
+      if (rollDaily(profile)) changed = true;
       if (request.method === "POST") {
         let data;
         try {
@@ -47,6 +51,13 @@ export class PlayerProfile {
         }
         if (!data || typeof data !== "object" || Array.isArray(data))
           return Response.json({ error: "Geçersiz istek." }, { status: 400 });
+        // Delete everything this profile holds, here and in the community.
+        if (path === "/delete") {
+          if (this.env.COMMUNITY)
+            await community(this.env, "/forget", { code: profile.socialCode });
+          await this.ctx.storage.deleteAll();
+          return Response.json({ ok: true, deleted: true });
+        }
         if (path === "/award") changed = award(profile, data);
         else if (path === "/activity") changed = recordActivity(profile, data);
         else if (path === "/name") {
@@ -66,6 +77,12 @@ export class PlayerProfile {
         } else if (path === "/equip") {
           outcome = equip(profile, data?.id);
           changed = outcome.ok;
+        } else if (path === "/login-reward") {
+          outcome = claimLogin(profile);
+          changed ||= !!outcome.ok;
+        } else if (path === "/quest") {
+          outcome = claimQuest(profile, data?.id);
+          changed ||= !!outcome.ok;
         } else return new Response("Not found", { status: 404 });
       }
       if (changed) await this.ctx.storage.put("profile", profile);

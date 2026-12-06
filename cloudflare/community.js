@@ -230,6 +230,38 @@ export class CommunityHub {
         await this.ctx.storage.put(`alias:${data.guestId}`, id);
         return Response.json({ id });
       }
+      // A deleted profile leaves the leaderboard and every friend list.
+      if (path === "/forget" && request.method === "POST") {
+        if (!validCode(data.code))
+          return Response.json({ error: "Geçersiz profil." }, { status: 400 });
+        const graph = (await this.ctx.storage.get(`friends:${data.code}`)) || {
+          friends: [],
+          incoming: [],
+          outgoing: [],
+        };
+        for (const other of new Set([
+          ...graph.friends,
+          ...graph.incoming,
+          ...graph.outgoing,
+        ])) {
+          const key = `friends:${other}`,
+            theirs = await this.ctx.storage.get(key);
+          if (!theirs) continue;
+          for (const list of ["friends", "incoming", "outgoing"])
+            theirs[list] = theirs[list].filter((c) => c !== data.code);
+          await this.ctx.storage.put(key, theirs);
+        }
+        await this.ctx.storage.delete(`friends:${data.code}`);
+        this.ctx.storage.sql.exec(
+          "DELETE FROM players WHERE code=?",
+          data.code,
+        );
+        this.ctx.storage.sql.exec(
+          "DELETE FROM ratings WHERE code=?",
+          data.code,
+        );
+        return Response.json({ ok: true });
+      }
       const code = url.searchParams.get("code") || data.code;
       if (!validCode(code) || !this.row(code))
         return Response.json({ error: "Profil bulunamadı." }, { status: 404 });

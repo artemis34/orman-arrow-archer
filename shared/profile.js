@@ -1,5 +1,8 @@
 import { updateRank } from "./ranking.js";
 /** Cosmetic currency is earned through completed, authoritative online rounds. */
+/** Looks never change combat. Most cost leaves (earned in online matches);
+ * VIP looks are animated and cost gems. `colors` is the cycle an animated
+ * look runs through; `color` stays its resting colour everywhere else. */
 export const CATALOG = Object.freeze([
   { id: "bow-oak", slot: "bow", name: "Meşe yayı", color: "#e7bf79", price: 0 },
   { id: "bow-moon", slot: "bow", name: "Ay yayı", color: "#bddaff", price: 80 },
@@ -9,6 +12,41 @@ export const CATALOG = Object.freeze([
     name: "Köz yayı",
     color: "#ffa478",
     price: 100,
+  },
+  {
+    id: "bow-emerald",
+    slot: "bow",
+    name: "Zümrüt yayı",
+    color: "#6fe3a4",
+    price: 120,
+  },
+  {
+    id: "bow-frost",
+    slot: "bow",
+    name: "Buz yayı",
+    color: "#9ff3ff",
+    price: 120,
+  },
+  {
+    id: "bow-crimson",
+    slot: "bow",
+    name: "Kızıl yay",
+    color: "#ff6b6b",
+    price: 150,
+  },
+  {
+    id: "bow-shadow",
+    slot: "bow",
+    name: "Gölge yayı",
+    color: "#a99bff",
+    price: 150,
+  },
+  {
+    id: "bow-gold",
+    slot: "bow",
+    name: "Altın yay",
+    color: "#ffd54f",
+    price: 250,
   },
   {
     id: "cape-forest",
@@ -32,6 +70,51 @@ export const CATALOG = Object.freeze([
     price: 90,
   },
   {
+    id: "cape-crimson",
+    slot: "cape",
+    name: "Kızıl pelerin",
+    color: "#8e2f3a",
+    price: 120,
+  },
+  {
+    id: "cape-snow",
+    slot: "cape",
+    name: "Kar pelerini",
+    color: "#dfe8ee",
+    price: 120,
+  },
+  {
+    id: "cape-ocean",
+    slot: "cape",
+    name: "Okyanus pelerini",
+    color: "#1f6b86",
+    price: 140,
+  },
+  {
+    id: "cape-violet",
+    slot: "cape",
+    name: "Menekşe pelerini",
+    color: "#6a3f8f",
+    price: 140,
+  },
+  {
+    id: "cape-night",
+    slot: "cape",
+    name: "Gölge pelerini",
+    color: "#4b4760",
+    price: 180,
+  },
+  {
+    id: "cape-phoenix",
+    slot: "cape",
+    name: "Anka pelerini",
+    color: "#ff7a2e",
+    price: 1200,
+    currency: "gems",
+    vip: true,
+    colors: ["#ff3d1f", "#ff9a2e", "#ffd34d"],
+  },
+  {
     id: "hood-forest",
     slot: "hood",
     name: "İzci başlığı",
@@ -44,6 +127,41 @@ export const CATALOG = Object.freeze([
     name: "Ay başlığı",
     color: "#8982bd",
     price: 70,
+  },
+  {
+    id: "hood-crimson",
+    slot: "hood",
+    name: "Kızıl başlık",
+    color: "#8e2f3a",
+    price: 90,
+  },
+  {
+    id: "hood-snow",
+    slot: "hood",
+    name: "Kar başlığı",
+    color: "#dfe8ee",
+    price: 90,
+  },
+  {
+    id: "hood-sand",
+    slot: "hood",
+    name: "Kum başlığı",
+    color: "#c9a36a",
+    price: 100,
+  },
+  {
+    id: "hood-ocean",
+    slot: "hood",
+    name: "Okyanus başlığı",
+    color: "#1f6b86",
+    price: 110,
+  },
+  {
+    id: "hood-night",
+    slot: "hood",
+    name: "Gölge başlığı",
+    color: "#4b4760",
+    price: 150,
   },
   {
     id: "trail-leaf",
@@ -67,6 +185,51 @@ export const CATALOG = Object.freeze([
     price: 100,
   },
   {
+    id: "trail-fire",
+    slot: "trail",
+    name: "Ateş izi",
+    color: "#ff6a3d",
+    price: 140,
+  },
+  {
+    id: "trail-venom",
+    slot: "trail",
+    name: "Zehir izi",
+    color: "#a6f05a",
+    price: 140,
+  },
+  {
+    id: "trail-rose",
+    slot: "trail",
+    name: "Gül izi",
+    color: "#ff8fc8",
+    price: 160,
+  },
+  {
+    id: "trail-shadow",
+    slot: "trail",
+    name: "Gölge izi",
+    color: "#8f7cff",
+    price: 160,
+  },
+  {
+    id: "trail-gold",
+    slot: "trail",
+    name: "Altın iz",
+    color: "#ffd66b",
+    price: 220,
+  },
+  {
+    id: "trail-aurora",
+    slot: "trail",
+    name: "Kuzey ışığı izi",
+    color: "#7cf0d0",
+    price: 1500,
+    currency: "gems",
+    vip: true,
+    colors: ["#6ff7c8", "#62b8ff", "#b47cff", "#ff7ad9"],
+  },
+  {
     id: "spawn-leaf",
     slot: "spawn",
     name: "Orman doğuşu",
@@ -81,6 +244,34 @@ export const CATALOG = Object.freeze([
     price: 120,
   },
   {
+    id: "spawn-ember",
+    slot: "spawn",
+    name: "Kor doğuşu",
+    color: "#ff9a62",
+    price: 120,
+  },
+  {
+    id: "spawn-frost",
+    slot: "spawn",
+    name: "Buz doğuşu",
+    color: "#aef0ff",
+    price: 120,
+  },
+  {
+    id: "spawn-shadow",
+    slot: "spawn",
+    name: "Gölge doğuşu",
+    color: "#8c7cf0",
+    price: 150,
+  },
+  {
+    id: "spawn-gold",
+    slot: "spawn",
+    name: "Altın doğuşu",
+    color: "#ffd66b",
+    price: 200,
+  },
+  {
     id: "frame-plain",
     slot: "frame",
     name: "Sade çerçeve",
@@ -88,11 +279,39 @@ export const CATALOG = Object.freeze([
     price: 0,
   },
   {
+    id: "frame-silver",
+    slot: "frame",
+    name: "Gümüş çerçeve",
+    color: "#d6dde6",
+    price: 80,
+  },
+  {
     id: "frame-gold",
     slot: "frame",
     name: "Altın çerçeve",
     color: "#f3cf7e",
     price: 120,
+  },
+  {
+    id: "frame-emerald",
+    slot: "frame",
+    name: "Zümrüt çerçeve",
+    color: "#6fe3a4",
+    price: 140,
+  },
+  {
+    id: "frame-ruby",
+    slot: "frame",
+    name: "Yakut çerçeve",
+    color: "#ff6b7d",
+    price: 140,
+  },
+  {
+    id: "frame-amethyst",
+    slot: "frame",
+    name: "Ametist çerçeve",
+    color: "#b48cff",
+    price: 160,
   },
   {
     id: "pose-salute",
@@ -128,6 +347,7 @@ export function newProfile() {
       duo: { points: 0, matches: 0, wins: 0 },
     },
     coins: 0,
+    gems: 0,
     owned: CATALOG.filter((p) => !p.price).map((p) => p.id),
     equipped: starter(),
     stats: {
@@ -151,6 +371,7 @@ export const ACHIEVEMENTS = Object.freeze([
     stat: "matches",
     value: 1,
     coins: 30,
+    gems: 20,
   },
   {
     id: "regular",
@@ -175,12 +396,20 @@ export const ACHIEVEMENTS = Object.freeze([
     stat: "objectives",
     value: 3,
     item: "spawn-moon",
+    gems: 30,
   },
 ]);
 export function purchase(profile, id) {
   const item = CATALOG.find((p) => p.id === id);
   if (!item) return { error: "Görünüş bulunamadı." };
   if (profile.owned.includes(id)) return { ok: true };
+  if (item.currency === "gems") {
+    if ((profile.gems || 0) < item.price)
+      return { error: "Yeterli elmas yok." };
+    profile.gems -= item.price;
+    profile.owned.push(id);
+    return { ok: true };
+  }
   if (profile.coins < item.price)
     return {
       error: "Yeterli yaprak yok. Online maç tamamlayarak kazanabilirsin.",
@@ -220,6 +449,7 @@ export function award(profile, result) {
       continue;
     profile.achievements.push(a.id);
     if (a.coins) profile.coins += a.coins;
+    if (a.gems) profile.gems = (profile.gems || 0) + a.gems;
     if (a.item && !profile.owned.includes(a.item)) profile.owned.push(a.item);
   }
   return true;

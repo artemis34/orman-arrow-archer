@@ -1,4 +1,5 @@
 import { chromium, expect } from "@playwright/test";
+import { CATALOG } from "../shared/profile.js";
 import { existsSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { annotateFailure } from "./report.js";
@@ -41,7 +42,10 @@ try {
     "Online maç tamamla",
   );
   await page.locator('[data-tab="looks"]').tap();
-  await expect(page.locator(".cosmetic-sample svg")).toHaveCount(3);
+  await expect(page.locator(".cosmetic-sample svg")).toHaveCount(
+    CATALOG.filter((item) => item.slot === "bow" && item.currency !== "gems")
+      .length,
+  );
   await page
     .locator(".cosmetic-card")
     .filter({ hasText: "Ay yayı" })

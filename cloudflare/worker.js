@@ -745,7 +745,7 @@ export default {
       if (
         request.method !== "GET" &&
         !(
-          /^\/api\/profile\/(?:purchase|equip|name|friends\/(?:request|accept|decline|remove))$/.test(
+          /^\/api\/profile\/(?:purchase|equip|name|login-reward|quest|delete|friends\/(?:request|accept|decline|remove))$/.test(
             url.pathname,
           ) && request.method === "POST"
         )
@@ -753,7 +753,7 @@ export default {
         return new Response("Method not allowed", { status: 405 });
     }
     if (
-      /^\/api\/profile(?:\/(?:purchase|equip|name|friends)(?:\/(?:request|accept|decline|remove))?)?$/.test(
+      /^\/api\/profile(?:\/(?:purchase|equip|name|login-reward|quest|delete|friends)(?:\/(?:request|accept|decline|remove))?)?$/.test(
         url.pathname,
       )
     ) {
