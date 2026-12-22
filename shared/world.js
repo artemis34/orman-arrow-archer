@@ -1,5 +1,7 @@
 import { applyArrowImpact, redirectRicochet } from "./skills.js";
 import { PowerupSystem, attackRate, arrowPower } from "./powerups.js";
+import { recommendUpgrade } from "./upgrade-advisor.js";
+import { safeName } from "./name-filter.js";
 import { selectTarget, aimedAngle } from "./aim.js";
 import { FreeForAll } from "./modes.js";
 import { clearShot } from "./aim.js";
@@ -243,11 +245,7 @@ export class World {
       return null;
     const p = {
       id,
-      name:
-        (typeof name === "string" ? name : "Gezgin")
-          .replace(/[<>\x00-\x1f]/g, "")
-          .trim()
-          .slice(0, 16) || "Gezgin",
+      name: bot ? name : safeName(name),
       skin: clamp(Math.floor(Number.isFinite(skin) ? skin : 0), 0, 3),
       bot,
       ...this.spawnPoint(bot ? 5 : 10),
@@ -411,10 +409,10 @@ export class World {
             .map((a) => a.k)
         : [];
     if (!p.choices.length) p.pending = 0;
+    p.offerAt = this.time;
   }
   gain(p, amount) {
     if (this.mode.rules?.progression === false || !this.mode.combat) return;
-    const wasPending = p.pending > 0;
     p.xp += amount;
     p.score += amount;
     while (p.xp >= p.level * 55) {
@@ -423,22 +421,9 @@ export class World {
       p.pending++;
       if (p.alive) p.hp = Math.min(p.maxHp, p.hp + 18);
     }
+    // Levelling never freezes or shields the player: the cards stay on
+    // screen while the fight continues and are auto-picked if ignored.
     if (p.pending && !p.choices.length) this.offer(p);
-    if (!wasPending && p.pending && p.alive && !p.bot && p.levelGuard <= 0) {
-      p.levelGuard = RULES.levelGuardDuration;
-      p.hidden = false;
-      p.revealUntil = this.time + RULES.levelGuardDuration;
-      p.charge = p.dashTime = p.vx = p.vz = 0;
-      p.input.charge = p.input.dash = p.input.heal = p.input.quickShot = false;
-      // Cancel without releasing during a swept-hit iteration over this pool.
-      for (const arrow of this.arrows.active)
-        if (arrow.owner === p.id) arrow.cancelled = true;
-      for (const target of this.players.values())
-        if (target.poisonOwner === p.id) {
-          target.poison = target.poisonDps = 0;
-          target.poisonOwner = null;
-        }
-    }
   }
   damage(p, amount, owner, kind = "impact", critical = false) {
     if (
@@ -887,6 +872,16 @@ export class World {
         oldZ = p.z;
       starts.set(p, { x: oldX, z: oldZ });
       if (p.bot) this.botInput(p, dt);
+      else if (
+        p.choices.length &&
+        this.time - (p.offerAt ?? this.time) >= RULES.upgradeAutoPick
+      )
+        this.choose(
+          p.id,
+          p.choices[
+            Math.max(0, recommendUpgrade(p.choices, p.upgrades, p.level))
+          ],
+        );
       p.shotCd = Math.max(0, p.shotCd - dt);
       p.spawnShield = Math.max(0, p.spawnShield - dt);
       p.healCd = Math.max(0, p.healCd - dt);

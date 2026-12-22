@@ -305,7 +305,7 @@ function touchControls() {
     },
   });
 }
-test("one-finger heal retries are bounded and classic/focus/help/guard never auto-heal", () => {
+test("one-finger heal retries are bounded and classic/focus/help never auto-heal", () => {
   const c = touchControls();
   c.oneHanded = c.autoHeal = true;
   c.autoHealAt = -Infinity;
@@ -338,7 +338,6 @@ test("one-finger heal retries are bounded and classic/focus/help/guard never aut
     active: true,
     autoHealAt: -Infinity,
   });
-  assert.equal(c.sample({ ...me, levelGuard: 2 }, null).heal, false);
   c.heal = true;
   c.autoHeal = false;
   assert.equal(c.sample(me, null).heal, true, "the manual button still works");
@@ -372,99 +371,6 @@ test("overpull uses the movement direction once and consumes attempts during coo
   });
 });
 
-test("a fresh joystick gesture selects a card on release without walking or dodging", () => {
-  withSticks(({ controls: c, move, dispatch }) => {
-    let offer = "1:draw,speed,rear";
-    const picked = [],
-      preview = [];
-    c.oneHanded = c.overpullDash = true;
-    c.upgradeChoices = () => offer;
-    let tapResets = 0;
-    c.tapDash = { reset: () => tapResets++ };
-    c.onUpgradeChoose = (index) => picked.push(index);
-    c.onUpgradePreview = (index) => preview.push(index);
-    move.fire("pointerdown");
-    assert.equal(
-      tapResets,
-      1,
-      "a previous walk tap cannot chain across card selection into a dodge",
-    );
-    dispatch("pointermove", { clientX: 180 });
-    assert.deepEqual(c.joy, { x: 0, z: 0 });
-    assert.equal(c.dash, undefined);
-    assert.equal(preview.at(-1), 2);
-    dispatch("pointerup", { clientX: 180 });
-    assert.deepEqual(picked, [2]);
-    assert.equal(preview.at(-1), -1);
-    move.fire("pointerdown", { pointerId: 2 });
-    dispatch("pointermove", { pointerId: 2, clientX: 0 });
-    dispatch("pointermove", { pointerId: 2, clientX: 60 });
-    dispatch("pointerup", { pointerId: 2, clientX: 60 });
-    assert.deepEqual(picked, [2], "returning to centre cancels");
-    move.fire("pointerdown", { pointerId: 3 });
-    dispatch("pointermove", { pointerId: 3, clientY: 580 });
-    offer = "1:poison,speed,rear";
-    dispatch("pointerup", { pointerId: 3, clientY: 580 });
-    assert.deepEqual(
-      picked,
-      [2],
-      "rerolled cards cannot reuse the old gesture",
-    );
-    move.fire("pointerdown", { pointerId: 4 });
-    dispatch("pointermove", { pointerId: 4, clientY: 580 });
-    dispatch("pointercancel", { pointerId: 4, clientY: 580 });
-    assert.deepEqual(picked, [2], "pointer cancellation never chooses");
-  });
-});
-
-test("level up during an existing walking gesture cannot accidentally choose a card", () => {
-  withSticks(({ controls: c, move, dispatch }) => {
-    let offer = "";
-    const picked = [];
-    c.oneHanded = true;
-    c.upgradeChoices = () => offer;
-    c.onUpgradeChoose = (index) => picked.push(index);
-    move.fire("pointerdown");
-    dispatch("pointermove", { clientX: 100 });
-    offer = "1:draw,speed,rear";
-    dispatch("pointerup", { clientX: 100 });
-    assert.deepEqual(picked, []);
-    move.fire("pointerdown", { pointerId: 2 });
-    dispatch("pointerup", { pointerId: 2, clientY: 600 });
-    assert.deepEqual(picked, [1]);
-  });
-});
-test("displaying cards rebases the held thumb before the first intentional drag", () => {
-  withSticks(({ controls: c, move, dispatch }) => {
-    let offer = "";
-    const picked = [];
-    c.oneHanded = true;
-    c.upgradeChoices = () => offer;
-    c.onUpgradeChoose = (i) => {
-      picked.push(i);
-      offer = "";
-      c.refreshUpgrade();
-    };
-    move.fire("pointerdown");
-    dispatch("pointermove", { clientX: 100 });
-    offer = "first";
-    c.refreshUpgrade();
-    assert.deepEqual(c.joy, { x: 0, z: 0 });
-    dispatch("pointermove", { clientX: 155 });
-    dispatch("pointerup", { clientX: 155 });
-    assert.deepEqual(picked, [2], "one new pull is sufficient");
-    move.fire("pointerdown", { pointerId: 2 });
-    dispatch("pointermove", { pointerId: 2, clientX: 100 });
-    offer = "second";
-    c.refreshUpgrade();
-    dispatch("pointerup", { pointerId: 2, clientX: 100 });
-    assert.deepEqual(
-      picked,
-      [2],
-      "releasing an unchanged walking finger never selects",
-    );
-  });
-});
 test("touch walking faces movement instead of the old mouse position", () => {
   const c = touchControls();
   assert.equal(c.sample({ alive: true }, null).angle, 0);
@@ -667,89 +573,36 @@ test("diagonal joystick directions match the tilted camera on portrait and lands
   }
 });
 
-test("a held walking finger can enter cards and confirm by dwell, then resume without lifting", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+test("a drag that starts on a level card hands the finger to the walking stick", () => {
   withSticks(({ controls: c, move, dispatch }) => {
-    let offer = "";
-    const picks = [];
-    c.oneHanded = true;
-    c.upgradeChoices = () => offer;
-    c.onUpgradeChoose = (i) => {
-      picks.push(i);
-      offer = "";
-    };
-    move.fire("pointerdown");
-    dispatch("pointermove", { clientX: 100 });
-    offer = "1:speed,draw,rear";
-    dispatch("pointermove", { clientX: 105 });
+    const card = { id: "card" };
+    // The card saw the touch land at x=60 and then move 20 px to the right.
+    const began = c.walkFrom(
+      { pointerId: 7, clientX: 80, clientY: 650, timeStamp: 30 },
+      { x: 60, y: 650, timeStamp: 10 },
+    );
+    assert.equal(began, true);
+    assert.ok(move.captured.has(7));
+    assert.ok(c.joy.x > 0, "walking starts at once");
+    // The card's own capture loss right after the hand-over must not stop it.
+    dispatch("lostpointercapture", { pointerId: 7, target: card });
+    dispatch("pointermove", { pointerId: 7, clientX: 95 });
+    assert.equal(c.joy.x, 1);
+    dispatch("pointerup", { pointerId: 7, clientX: 95 });
     assert.deepEqual(c.joy, { x: 0, z: 0 });
-    dispatch("pointermove", { clientX: 190 });
-    t.mock.timers.tick(599);
-    assert.deepEqual(picks, []);
-    t.mock.timers.tick(1);
-    assert.deepEqual(picks, [2]);
-    dispatch("pointermove", { clientX: 225 });
-    assert.ok(c.joy.x > 0);
-    assert.equal(move.captured.size, 1);
-    dispatch("pointerup", { clientX: 225 });
-    assert.deepEqual(picks, [2]);
   });
 });
 
-test("the reading window delays held-stick confirmation but allows an explicit early release", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  withSticks(({ controls: c, move, dispatch }) => {
-    let offer = "first",
-      remaining = 5000;
-    const picks = [];
-    c.oneHanded = true;
-    c.upgradeChoices = () => offer;
-    c.upgradeReadRemaining = () => remaining;
-    c.onUpgradeChoose = (i) => picks.push(i);
-    move.fire("pointerdown");
-    dispatch("pointermove", { clientX: 180 });
-    t.mock.timers.tick(4999);
-    assert.deepEqual(
-      picks,
-      [],
-      "holding a direction cannot skip the reading window",
+test("a card drag outside the thumb area does not start walking", () => {
+  withSticks(({ controls: c, move }) => {
+    assert.equal(
+      c.walkFrom(
+        { pointerId: 8, clientX: 80, clientY: 120 },
+        { x: 60, y: 100, timeStamp: 0 },
+      ),
+      false,
     );
-    t.mock.timers.tick(1);
-    assert.deepEqual(picks, [2]);
-    dispatch("pointerup", { clientX: 180 });
-    offer = "second";
-    move.fire("pointerdown", { pointerId: 2 });
-    dispatch("pointermove", { pointerId: 2, clientX: 0 });
-    dispatch("pointerup", { pointerId: 2, clientX: 0 });
-    assert.deepEqual(
-      picks,
-      [2, 0],
-      "deliberate release chooses before five seconds",
-    );
-    t.mock.timers.tick(5000);
-    assert.deepEqual(
-      picks,
-      [2, 0],
-      "the cancelled timer cannot duplicate an explicit selection",
-    );
-    remaining = 0;
-    offer = "third";
-    move.fire("pointerdown", { pointerId: 3 });
-    t.mock.timers.tick(5000);
-    assert.deepEqual(
-      picks,
-      [2, 0],
-      "an expired reading window never chooses a card by itself",
-    );
-    dispatch("pointermove", { pointerId: 3, clientY: 580 });
-    t.mock.timers.tick(599);
-    assert.deepEqual(picks, [2, 0]);
-    t.mock.timers.tick(1);
-    assert.deepEqual(
-      picks,
-      [2, 0, 1],
-      "after reading, the usual dwell stays responsive",
-    );
-    dispatch("pointerup", { pointerId: 3, clientY: 580 });
+    assert.equal(move.captured.size, 0);
+    assert.deepEqual(c.joy, { x: 0, z: 0 });
   });
 });

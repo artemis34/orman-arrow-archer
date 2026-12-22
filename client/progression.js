@@ -148,7 +148,13 @@ export function setupProgression({ cloudflare, server, onSettings }) {
       content.append(preview);
       const grid = document.createElement("div");
       grid.className = "cosmetic-grid";
-      for (const item of CATALOG.filter((p) => p.slot === slot)) {
+      // Gem-priced VIP looks are sold in the iOS app; the web lists them
+      // only once owned, so they can still be worn here.
+      for (const item of CATALOG.filter(
+        (p) =>
+          p.slot === slot &&
+          (p.currency !== "gems" || profile.owned.includes(p.id)),
+      )) {
         const owned = profile.owned.includes(item.id),
           worn = profile.equipped[slot] === item.id;
         const card = document.createElement("article");

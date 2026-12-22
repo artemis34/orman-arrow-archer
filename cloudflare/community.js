@@ -1,11 +1,8 @@
 import { rankFor, titleFor } from "../shared/ranking.js";
+import { safeName } from "../shared/name-filter.js";
 const validCode = (value) =>
   typeof value === "string" && /^[A-F0-9]{12}$/.test(value);
-const cleanName = (value) =>
-  String(value || "Gezgin")
-    .replace(/[<>\x00-\x1f]/g, "")
-    .trim()
-    .slice(0, 16) || "Gezgin";
+const cleanName = (value) => safeName(String(value || "Gezgin"));
 /** Private binding only. Public routes never forward arbitrary internal paths. */
 export class CommunityHub {
   constructor(ctx) {
@@ -28,6 +25,10 @@ export class CommunityHub {
     );
     ctx.storage.sql.exec(
       "CREATE INDEX IF NOT EXISTS kills_order ON players(kills DESC)",
+    );
+    // Player reports for review (App Store guideline 1.2); newest 500 kept.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,room TEXT NOT NULL,name TEXT NOT NULL,reporter TEXT NOT NULL,count INTEGER NOT NULL)",
     );
   }
   row(code) {
@@ -108,6 +109,32 @@ export class CommunityHub {
           { headers: { "Cache-Control": "no-store" } },
         );
       }
+      if (path === "/report" && request.method === "POST") {
+        const text = (v, n) => String(v ?? "").slice(0, n);
+        this.ctx.storage.sql.exec(
+          "INSERT INTO reports(at,room,name,reporter,count) VALUES(?,?,?,?,?)",
+          Date.now(),
+          text(data.room, 64),
+          text(data.name, 32),
+          text(data.reporter, 64),
+          Math.max(1, Math.min(99, Math.floor(Number(data.count) || 1))),
+        );
+        this.ctx.storage.sql.exec(
+          "DELETE FROM reports WHERE id NOT IN (SELECT id FROM reports ORDER BY id DESC LIMIT 500)",
+        );
+        return Response.json({ ok: true });
+      }
+      if (path === "/reports")
+        return Response.json(
+          {
+            reports: this.ctx.storage.sql
+              .exec(
+                "SELECT at,room,name,reporter,count FROM reports ORDER BY id DESC LIMIT 200",
+              )
+              .toArray(),
+          },
+          { headers: { "Cache-Control": "no-store" } },
+        );
       if (path === "/upsert") {
         if (!validCode(data.code))
           return Response.json({ error: "Geçersiz profil." }, { status: 400 });
@@ -202,6 +229,38 @@ export class CommunityHub {
         await this.ctx.storage.put(key, id);
         await this.ctx.storage.put(`alias:${data.guestId}`, id);
         return Response.json({ id });
+      }
+      // A deleted profile leaves the leaderboard and every friend list.
+      if (path === "/forget" && request.method === "POST") {
+        if (!validCode(data.code))
+          return Response.json({ error: "Geçersiz profil." }, { status: 400 });
+        const graph = (await this.ctx.storage.get(`friends:${data.code}`)) || {
+          friends: [],
+          incoming: [],
+          outgoing: [],
+        };
+        for (const other of new Set([
+          ...graph.friends,
+          ...graph.incoming,
+          ...graph.outgoing,
+        ])) {
+          const key = `friends:${other}`,
+            theirs = await this.ctx.storage.get(key);
+          if (!theirs) continue;
+          for (const list of ["friends", "incoming", "outgoing"])
+            theirs[list] = theirs[list].filter((c) => c !== data.code);
+          await this.ctx.storage.put(key, theirs);
+        }
+        await this.ctx.storage.delete(`friends:${data.code}`);
+        this.ctx.storage.sql.exec(
+          "DELETE FROM players WHERE code=?",
+          data.code,
+        );
+        this.ctx.storage.sql.exec(
+          "DELETE FROM ratings WHERE code=?",
+          data.code,
+        );
+        return Response.json({ ok: true });
       }
       const code = url.searchParams.get("code") || data.code;
       if (!validCode(code) || !this.row(code))

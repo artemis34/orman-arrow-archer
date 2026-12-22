@@ -1,26 +1,9 @@
 name: Validate and publish
 on:
   push:
-    branches:
-      [
-        main,
-        feature/cloudflare-arena-refresh,
-        feature/team-progression,
-        feature/render-performance,
-        optimization/platform-safe-2026-10-21,
-        fix/projectile-motion-bot-recovery,
-        feature/forest-ranked-social,
-        feature/bow-buff-effects,
-        feature/kill-streak,
-        feature/onehand-flow-performance,
-        optimization/frame-pacing-2026-10-23,
-        fix/live-frame-network-diagnostics,
-        feature/one-finger-controls,
-        feature/royale-onehand-onboarding,
-        feature/separate-royale-ratings,
-        fix/upgrade-reading-window,
-        optimization/gameplay-stability-2026-10-26,
-      ]
+    # Run the full suite for main and review branches; older feature branches
+    # can still be validated on demand with workflow_dispatch.
+    branches: [main, "claude/**"]
     paths-ignore: ["**/*.md"]
   pull_request:
   workflow_dispatch:
@@ -241,8 +224,10 @@ jobs:
           path: |
             /tmp/archer-validation/stability-*.png
             /tmp/archer-validation/stability-*.json
+  # The web site (CDN, Pages, Cloudflare) is published only from this
+  # repository; copies such as the iOS project only validate.
   static:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'artemis34/orman-arrow-archer'
     needs: [validate, multiplayer, gameplay-modes]
     runs-on: ubuntu-24.04
     container:
@@ -307,7 +292,7 @@ jobs:
           path: /tmp/archer-live
           if-no-files-found: ignore
   pages:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.validate.outputs.pages_enabled == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.validate.outputs.pages_enabled == 'true' && github.repository == 'artemis34/orman-arrow-archer'
     needs: [validate, multiplayer, gameplay-modes]
     runs-on: ubuntu-24.04
     permissions:
@@ -320,7 +305,7 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deployment
   cloudflare:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'artemis34/orman-arrow-archer'
     needs: [validate, multiplayer, gameplay-modes]
     runs-on: ubuntu-24.04
     container:

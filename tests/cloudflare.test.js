@@ -63,6 +63,17 @@ test("matchmaking tickets cannot be cached and configured external frontends get
   );
   assert.equal(denied.status, 403);
   assert.equal(allocations, 1, "a rejected origin cannot reserve a seat");
+  // The iOS and Android apps need no configuration to reach the arena.
+  for (const origin of ["capacitor://localhost", "https://localhost"]) {
+    const app = await worker.fetch(
+      new Request("https://game.example/api/matchmake", {
+        headers: { Origin: origin },
+      }),
+      { MATCHMAKER: env.MATCHMAKER },
+    );
+    assert.notEqual(app.status, 403, origin);
+    assert.equal(app.headers.get("Access-Control-Allow-Origin"), origin);
+  }
 });
 test("room codes normalize without allowing paths, empty codes or oversized names", () => {
   assert.equal(roomCode(" Friends-123 "), "friends-123");

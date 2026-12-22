@@ -1,0 +1,55 @@
+{
+  "baseline": "f3a411ae42e49f6afcb603ec15aabda67d4c75a1 + non-blocking level-up",
+  "purpose": "Levelling no longer freezes or shields the archer and ignored cards are auto-picked by the authority, so authority/JSON/v2 traces intentionally differ from the one-hand release. Protocol bytes and flags stay covered by protocol-conformance.",
+  "scenarios": [
+    {
+      "id": "arena-8",
+      "physics": "03beb0293204d3696898c89767bb2d29347bc7e94fb5be92d829c442b7c00828",
+      "json": "aee5592418300c5a5e7b03844d2dced045caa9372febb607fc19ebeb2a7daa87",
+      "wire": "c5160081290b86eddd3365c798ca1df2810f08642909bf27104a450cdba3d5c8",
+      "decoded": "e90061d2af9a2a2ef325512cca47b21303e0f883bc36453a020900a57efa32f6",
+      "inputWire": "c2fa0372796b5c928a5a35ad662dc9017937f402c429ab72095830c14379449e",
+      "bytes": 4349779,
+      "messages": 3600,
+      "legacyBytes": 55205250,
+      "inputBytes": 186122,
+      "inputMessages": 3688,
+      "hits": 130,
+      "kills": 8,
+      "shots": 292
+    },
+    {
+      "id": "team-16",
+      "physics": "30c44312c62dabba80434dd21657b334611d6d0fe02507f483525ed73c4425bf",
+      "json": "280bffb470ffaf4c7b730aa560c226cf43865a8106526532660e0b29f43e25a1",
+      "wire": "f8d658a6b7914b8dd9b805deabff2b9def94bdf435154fa750471b2074cfb232",
+      "decoded": "f16fd849f868061c73035cb69cad0d6d0d5de3bf493a2ad0b1b98085512a62ad",
+      "inputWire": "ca61142e85a7ac18a8c23f8287235a6ca9d50f4f45c2e027b0670dd4a5ab62cd",
+      "bytes": 17906573,
+      "messages": 7200,
+      "legacyBytes": 164989270,
+      "inputBytes": 372673,
+      "inputMessages": 7375,
+      "hits": 227,
+      "kills": 14,
+      "shots": 590
+    },
+    {
+      "id": "team-bots",
+      "physics": "c634ccca77719a3319c22403043ec812c8d81e9bc9e79f61cdd19930b5cbb004",
+      "json": "93aac76bc690cd90ef4c3ca0894d172955e75f87ad6334f25acb6b953071e5d8",
+      "wire": "990a436d98bf9c0e5fdd0072e4443b57f259c49af9eaddae287bfa780bce36c3",
+      "decoded": "31db67b2835920c180e55555b50fb257860ff14cf6d949d0f38fc27129397fb1",
+      "inputWire": "e0e725ad7445a486482cfe0f049f973078529f70f716c1ef5520347dce9c2e5b",
+      "bytes": 1047747,
+      "messages": 450,
+      "legacyBytes": 8969036,
+      "inputBytes": 23189,
+      "inputMessages": 460,
+      "hits": 915,
+      "kills": 5,
+      "shots": 280
+    }
+  ],
+  "clientViews": "791efc8a0e7e155a17897bac6c14f9f1479db572deef4987326163915f523649"
+}

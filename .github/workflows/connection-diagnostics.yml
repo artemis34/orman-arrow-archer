@@ -68,7 +68,8 @@ jobs:
             /tmp/connection-worker.log
             /tmp/archer-validation/connection-*.png
   live:
-    if: github.ref == 'refs/heads/main'
+    # Measures the live web site, which only this repository publishes.
+    if: github.ref == 'refs/heads/main' && github.repository == 'artemis34/orman-arrow-archer'
     needs: validate
     runs-on: ubuntu-24.04
     container:

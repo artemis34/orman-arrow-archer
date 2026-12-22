@@ -9,7 +9,8 @@ permissions:
   contents: read
 jobs:
   browser:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Measures the live web site, which only this repository publishes.
+    if: github.repository == 'artemis34/orman-arrow-archer' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
